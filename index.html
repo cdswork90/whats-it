@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="What's It — no account or sign-in. Snap something and hear what it's worth; the photo is read on your phone and isn't uploaded or saved.">
+<meta property="og:title" content="What's It">
+<meta property="og:description" content="No account or sign-in. Snap something and hear what it's worth.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:,">
+<title>What's It</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{margin:0;background:#0a0a0b;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+  button{font:inherit;cursor:pointer;min-height:44px}
+  #stage{position:fixed;inset:0;background:#111}
+  #cam,#photoView{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+  #boxes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .scrim{position:absolute;left:0;right:0;bottom:0;height:46%;background:linear-gradient(to top,rgba(0,0,0,.88),rgba(0,0,0,0));pointer-events:none}
+  #frame{position:absolute;left:50%;top:42%;width:min(72vw,420px);aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;opacity:.9}
+  #frame i{position:absolute;width:34px;height:34px;border:3px solid rgba(255,255,255,.9)}
+  #frame i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-radius:14px 0 0 0}
+  #frame i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+  #frame i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 14px}
+  #frame i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 14px 0}
+  #frame.looking{animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.65}50%{transform:translate(-50%,-50%) scale(1.035);opacity:1}}
+  @media (prefers-reduced-motion:reduce){#frame.looking{animation:none}}
+  #status{position:absolute;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);backdrop-filter:blur(8px);padding:8px 16px;border-radius:999px;font-size:14px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+  #status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:8px;vertical-align:1px}
+  #readout{position:absolute;left:0;right:0;bottom:0;padding:0 22px calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  #item{font-size:clamp(26px,6vw,40px);font-weight:700;line-height:1.1;text-transform:capitalize;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+  #price{font-size:clamp(64px,17vw,118px);font-weight:800;line-height:1;letter-spacing:-.02em;color:#4ade80;text-shadow:0 3px 20px rgba(0,0,0,.65);margin-top:2px}
+  #range{font-size:17px;color:rgba(255,255,255,.85);margin-top:6px;font-weight:500}
+  .btnrow{display:flex;gap:10px;margin-top:16px}
+  #hearBtn{flex:1;border:0;border-radius:16px;padding:14px;font-size:17px;font-weight:700;background:#4ade80;color:#06280f}
+  #hearBtn:active{background:#35c96d}
+  #againBtn{flex:1;background:rgba(255,255,255,.14);backdrop-filter:blur(10px);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:16px;font-size:17px;font-weight:600;padding:14px}
+  #againBtn:active{background:rgba(255,255,255,.28)}
+  #retryBtn{margin-top:12px;width:100%;border:0;border-radius:16px;padding:15px;font-size:18px;font-weight:700;background:#4ade80;color:#06280f}
+  #readerState{font-size:14px;color:#9aa0a8;margin-top:14px;text-align:center;font-weight:600}
+  #readerState.ready{color:#4ade80}
+  #start{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:26px 22px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:radial-gradient(120% 90% at 50% 0%,#26292e 0%,#0a0a0b 62%)}
+  #start .eye{margin-bottom:auto;padding-top:8vh;text-align:center}
+  #start h1{font-size:clamp(34px,9vw,52px);line-height:1.05;margin:0 0 10px;font-weight:800;letter-spacing:-.02em}
+  #start p{font-size:19px;line-height:1.4;color:#c9ccd1;margin:0 0 14px}
+  #start .openNote{font-size:15px;line-height:1.45;color:#9aa0a8;margin:0 0 22px}
+  #start .openNote strong{color:#4ade80;font-weight:700}
+  label.bigbtn,label.ghostbtn{display:block;text-align:center;box-sizing:border-box;cursor:pointer}
+  .bigbtn{width:100%;border:0;border-radius:18px;padding:19px;font-size:20px;font-weight:700;background:#4ade80;color:#06280f}
+  .bigbtn:active{background:#35c96d}
+  .ghostbtn{width:100%;border:1px solid #3a3d42;border-radius:18px;padding:16px;font-size:17px;font-weight:600;background:transparent;color:#fff;margin-top:12px}
+  .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  #startMsg{font-size:15px;color:#fca5a5;min-height:22px;margin:14px 2px 0;line-height:1.4}
+  #inAppNote{font-size:15px;line-height:1.45;color:#fcd34d;margin:16px 2px 0}
+  @media (min-width:760px){
+    #readout{left:50%;right:auto;transform:translateX(-50%);width:min(560px,100%)}
+    #start{align-items:center}
+    #start>*{width:min(560px,100%)}
+  }
+</style>
+<script>
+(function(){
+  var PARTS={'group1-shard1of3': 8, 'group1-shard2of3': 8, 'group1-shard3of3': 2};
+  var origFetch=window.fetch.bind(window);
+  window.fetch=function(url,opts){
+    var u=String(url);
+    for(var shard in PARTS){
+      if(u.indexOf(shard)!==-1 && u.indexOf('.b64.')===-1){
+        var base=u.split('?')[0];
+        var chain=Promise.resolve([]);
+        var add=function(i){return function(acc){
+          return origFetch(base+'.b64.part'+i).then(function(r){return r.text();}).then(function(t){
+            var bin=atob(t.replace(/\s/g,''));
+            var bytes=new Uint8Array(bin.length);
+            for(var j=0;j<bin.length;j++)bytes[j]=bin.charCodeAt(j);
+            acc.push(bytes);return acc;
+          });
+        };};
+        for(var i=0;i<PARTS[shard];i++)chain=chain.then(add(i));
+        return chain.then(function(chunks){
+          var total=chunks.reduce(function(s,c){return s+c.length;},0);
+          var out=new Uint8Array(total),off=0;
+          chunks.forEach(function(c){out.set(c,off);off+=c.length;});
+          return new Response(out.buffer,{status:200,headers:{'Content-Type':'application/octet-stream'}});
+        });
+      }
+    }
+    return origFetch(url,opts);
+  };
+})();
+</script>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" autoplay playsinline muted></video>
+  <img id="photoView" alt="Your photo">
+  <canvas id="boxes"></canvas>
+  <div class="scrim"></div>
+  <div id="frame" hidden><i></i><i></i><i></i><i></i></div>
+  <div id="status" hidden><span class="dot"></span><span id="statusText">Looking…</span></div>
+
+  <div id="readout" hidden>
+    <div id="item">Point at something</div>
+    <div id="price"></div>
+    <div id="range">Hold it in the frame — I'll read it live.</div>
+    <div class="btnrow">
+      <button id="hearBtn" type="button">Hear it</button>
+      <button id="againBtn" type="button">Price another</button>
+    </div>
+    <button id="retryBtn" type="button" hidden>Try reading again</button>
+  </div>
+
+  <div id="start">
+    <div class="eye" aria-hidden="true"><svg width="92" height="92" viewBox="0 0 92 92" fill="none"><path d="M6 30V14a8 8 0 0 1 8-8h16M62 6h16a8 8 0 0 1 8 8v16M86 62v16a8 8 0 0 1-8 8H62M30 86H14a8 8 0 0 1-8-8V62" stroke="#4ade80" stroke-width="5" stroke-linecap="round"/><circle cx="46" cy="46" r="15" stroke="#fff" stroke-width="5"/><circle cx="46" cy="46" r="5" fill="#4ade80"/></svg></div>
+    <h1>What's It</h1>
+    <p>Tap below, snap the thing, and I'll tell you what it is and what you'd get for it — out loud.</p>
+    <p class="openNote"><strong>Open to anyone — no account, no sign-in.</strong> Your photo is read right on this phone. It isn't uploaded or saved.</p>
+    <label class="bigbtn" id="phoneCam" for="camPick" role="button" tabindex="0">Open phone camera</label>
+    <button class="ghostbtn" id="openCam" type="button">Try live camera instead</button>
+    <label class="ghostbtn" id="usePhoto" for="filePick" role="button" tabindex="0">Use a photo instead</label>
+    <p id="inAppNote" hidden>You're inside another app's browser, so live view may not open here — that's normal. The phone camera button above still works. For live view, tap the ⋯ menu and choose “Open in browser.”</p>
+    <div id="readerState">Loading the reader…</div>
+    <div id="startMsg" role="alert"></div>
+  </div>
+</div>
+
+<input type="file" id="filePick" accept="image/*" class="vh" tabindex="-1" aria-hidden="true">
+<input type="file" id="camPick" accept="image/*" capture="environment" class="vh" tabindex="-1" aria-hidden="true">
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var cam=$("cam"),photoView=$("photoView"),boxes=$("boxes"),frame=$("frame"),statusEl=$("status"),statusText=$("statusText");
+var readout=$("readout"),itemEl=$("item"),priceEl=$("price"),rangeEl=$("range"),startEl=$("start"),startMsg=$("startMsg");
+
+/* Typical used prices, low–high. */
+var PRICES={
+"bicycle":[120,350],"car":[3500,12000],"motorcycle":[1800,6500],"airplane":[30000,300000],"bus":[8000,30000],
+"truck":[4500,16000],"boat":[2500,14000],"bird":[25,400],"cat":[50,300],"dog":[75,900],
+"horse":[1000,7500],"sheep":[120,400],"cow":[1000,2800],"traffic light":[40,150],"fire hydrant":[60,200],
+"stop sign":[25,80],"parking meter":[50,180],"bench":[60,250],"backpack":[15,60],"umbrella":[8,30],
+"handbag":[20,120],"tie":[5,25],"suitcase":[25,90],"frisbee":[3,12],"skis":[60,250],"snowboard":[70,280],
+"sports ball":[8,35],"kite":[8,30],"baseball bat":[15,60],"baseball glove":[15,70],"skateboard":[25,90],
+"surfboard":[120,450],"tennis racket":[20,90],"bottle":[2,10],"wine glass":[3,15],"cup":[2,12],
+"fork":[1,6],"knife":[5,30],"spoon":[1,6],"bowl":[3,18],"banana":[1,2],"apple":[1,2],"sandwich":[4,9],
+"orange":[1,2],"broccoli":[1,3],"carrot":[1,2],"hot dog":[3,7],"pizza":[8,18],"donut":[1,3],"cake":[12,35],
+"chair":[25,120],"couch":[150,600],"potted plant":[10,45],"bed":[120,500],"dining table":[90,400],
+"toilet":[50,180],"tv":[120,550],"laptop":[180,750],"mouse":[8,35],"remote":[8,30],"keyboard":[15,70],
+"cell phone":[90,550],"microwave":[40,140],"oven":[180,650],"toaster":[10,40],"sink":[40,160],
+"refrigerator":[220,850],"book":[3,20],"clock":[10,50],"vase":[8,45],"scissors":[4,18],
+"teddy bear":[6,30],"hair drier":[10,35],"toothbrush":[2,8]
+};
+var LABELS={"couch":"sofa","tv":"TV","cell phone":"phone","hair drier":"hair dryer","dining table":"table","potted plant":"plant","sports ball":"ball"};
+/* Identified and said out loud, but not something with a price tag. */
+var PRICELESS={"elephant":1,"bear":1,"zebra":1,"giraffe":1,"train":1};
+function knownClass(cls){return !!PRICELESS[cls]||(!!PRICES[cls]&&PRICES[cls][1]>0)}
+
+var model=null,modelReady=null,stream=null,running=false,usingPhoto=false;
+var current=null,candidate=null,candidateHits=0,lastSpokenKey="",detectTimer=null,phraseIdx=0,photoUrl=null;
+
+function nice(n){
+  if(n<=0)return 0;
+  if(n<20)return Math.max(1,Math.round(n));
+  if(n<100)return Math.round(n/5)*5;
+  if(n<1000)return Math.round(n/10)*10;
+  return Math.round(n/100)*100;
+}
+function money(n){return "$"+n.toLocaleString("en-US")}
+function priceFor(cls){
+  var p=PRICES[cls]; if(!p||!p[1])return null;
+  var lo=nice(p[0]),hi=nice(p[1]),mid=nice((p[0]+p[1])/2);
+  if(mid<=lo)mid=lo; if(mid>=hi&&hi>lo)mid=nice((lo+hi)/2);
+  return {lo:lo,hi:hi,mid:mid};
+}
+function labelFor(cls){return LABELS[cls]||cls}
+
+/* ---------- voice: natural, conversational ---------- */
+function pickVoice(){
+  if(!("speechSynthesis" in window))return null;
+  var vs=speechSynthesis.getVoices().filter(function(v){return /^en([-_]|$)/i.test(v.lang)});
+  if(!vs.length)return null;
+  var prefs=[/natural/i,/neural/i,/google us english/i,/en[-_]US/i];
+  for(var i=0;i<prefs.length;i++){
+    var hit=vs.filter(function(v){return prefs[i].test(v.name)||prefs[i].test(v.lang)});
+    if(hit.length)return hit[0];
+  }
+  return vs[0];
+}
+if("speechSynthesis" in window){speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=function(){speechSynthesis.getVoices()}}
+var ONES=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"];
+var TENS=["","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"];
+function words(n){
+  if(n<20)return ONES[n];
+  if(n<100)return TENS[Math.floor(n/10)]+(n%10?"-"+ONES[n%10]:"");
+  if(n<1000)return ONES[Math.floor(n/100)]+" hundred"+(n%100?" "+words(n%100):"");
+  if(n<10000){var k=Math.floor(n/1000),r=n%1000;return ONES[k]+" thousand"+(r?(r%100===0?" "+ONES[r/100]+" hundred":" "+words(r)):"")}
+  return n.toLocaleString("en-US");
+}
+function article(word){return /^[aeiou]/i.test(word)?"an":"a"}
+function warmSpeech(){
+  loadModel().catch(function(){});
+  if("speechSynthesis" in window){try{var u=new SpeechSynthesisUtterance("");u.volume=0;speechSynthesis.speak(u)}catch(e){}}
+}
+function speak(text){
+  if(!("speechSynthesis" in window))return;
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(text);
+  var v=pickVoice(); if(v)u.voice=v;
+  u.rate=.97;u.pitch=1.02;u.volume=1;
+  speechSynthesis.speak(u);
+}
+function announce(c,force){
+  if(!c)return;
+  var key=c.label+"|"+c.price;
+  if(!force&&key===lastSpokenKey)return;
+  lastSpokenKey=key;
+  if(c.priceless){
+    speak("That's "+article(c.label)+" "+c.label+". Not something you can buy, so no price on that one.");
+    return;
+  }
+  var amt=words(c.price)+" dollars";
+  var lines=[
+    "That's "+article(c.label)+" "+c.label+". You'd get about "+amt+" for it.",
+    "Looks like "+article(c.label)+" "+c.label+" to me. I'd say around "+amt+".",
+    "Okay, "+article(c.label)+" "+c.label+". That's worth roughly "+amt+", used.",
+    "Yep, "+article(c.label)+" "+c.label+". Figure about "+amt+" if you sold it."
+  ];
+  speak(lines[phraseIdx++%lines.length]);
+}
+
+/* ---------- readout ---------- */
+function showCurrent(){
+  if(!current){
+    itemEl.textContent="Point at something";priceEl.textContent="";
+    rangeEl.textContent="Hold it in the frame — I'll read it live.";return;
+  }
+  itemEl.textContent=current.label;
+  if(current.priceless){
+    priceEl.textContent="Priceless";
+    rangeEl.textContent="Not for sale — no price on that one.";
+  }else{
+    priceEl.textContent=money(current.price);
+    rangeEl.textContent="Typical used price: "+money(current.lo)+" – "+money(current.hi);
+  }
+}
+function setCurrent(cls,forceSpeak){
+  if(PRICELESS[cls]){
+    current={cls:cls,label:labelFor(cls),price:null,lo:null,hi:null,priceless:true};
+  }else{
+    var p=priceFor(cls);if(!p)return;
+    current={cls:cls,label:labelFor(cls),price:p.mid,lo:p.lo,hi:p.hi};
+  }
+  showCurrent();
+  announce(current,!!forceSpeak);
+}
+
+/* ---------- reader + detection ---------- */
+/* Open page: no account, sign-in, contact form, upload, analytics, or
+   storage. The reader ships inside this page (assets/) and detection runs
+   locally on the visitor's own device. */
+function loadScript(src){
+  return new Promise(function(resolve,reject){
+    var el=document.createElement("script");el.src=src;
+    var done=false;
+    var timer=setTimeout(function(){if(!done){done=true;el.remove();reject(new Error("timeout"))}},30000);
+    el.onload=function(){if(!done){done=true;clearTimeout(timer);resolve()}};
+    el.onerror=function(){if(!done){done=true;clearTimeout(timer);el.remove();reject(new Error(src))}};
+    document.head.appendChild(el);
+  });
+}
+function tryLoadModel(){
+  var chain=(typeof tf==="undefined")?loadScript("assets/tf.min.js"):Promise.resolve();
+  return chain.then(function(){
+    if(typeof cocoSsd==="undefined")return loadScript("assets/coco-ssd.min.js");
+  }).then(function(){
+    return cocoSsd.load({modelUrl:"assets/model/model.json"});
+  });
+}
+function loadModel(){
+  if(model)return Promise.resolve(model);
+  if(modelReady)return modelReady;
+  function attempt(n){
+    return tryLoadModel().catch(function(err){
+      if(n>=2)throw err;
+      return new Promise(function(r){setTimeout(r,1500*(n+1))}).then(function(){return attempt(n+1)});
+    });
+  }
+  modelReady=attempt(0).then(function(m){
+    model=m;
+    var rs=$("readerState");rs.textContent="Reader ready";rs.classList.add("ready");
+    return m;
+  });
+  modelReady.catch(function(){modelReady=null});
+  return modelReady;
+}
+function drawBoxes(preds,srcW,srcH){
+  var r=boxes.getBoundingClientRect();
+  boxes.width=r.width*devicePixelRatio;boxes.height=r.height*devicePixelRatio;
+  var ctx=boxes.getContext("2d");ctx.scale(devicePixelRatio,devicePixelRatio);
+  ctx.clearRect(0,0,r.width,r.height);
+  if(!preds||!preds.length||!srcW)return;
+  var scale=Math.max(r.width/srcW,r.height/srcH);
+  var ox=(r.width-srcW*scale)/2,oy=(r.height-srcH*scale)/2;
+  preds.slice(0,3).forEach(function(p,i){
+    var x=p.bbox[0]*scale+ox,y=p.bbox[1]*scale+oy,w=p.bbox[2]*scale,h=p.bbox[3]*scale;
+    ctx.strokeStyle=i===0?"#4ade80":"rgba(255,255,255,.65)";ctx.lineWidth=i===0?3:2;
+    ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(x,y,w,h,14);else ctx.rect(x,y,w,h);
+    ctx.stroke();
+  });
+}
+function handlePreds(preds,srcW,srcH){
+  var usable=(preds||[]).filter(function(p){return p.score>=.5&&knownClass(p.class)})
+    .sort(function(a,b){return b.score-a.score});
+  drawBoxes(usable,srcW,srcH);
+  if(!usable.length){
+    candidate=null;candidateHits=0;
+    statusText.textContent=current?"Live — point at the next thing":"Looking…";
+    frame.classList.add("looking");
+    return;
+  }
+  frame.classList.remove("looking");
+  statusText.textContent="Live";
+  var top=usable[0].class;
+  if(current&&current.cls===top){candidate=null;candidateHits=0;return}
+  if(candidate===top){candidateHits++}else{candidate=top;candidateHits=1}
+  if(candidateHits>=2){candidate=null;candidateHits=0;setCurrent(top,false)}
+}
+function detectLoop(){
+  if(!running||usingPhoto)return;
+  if(!model){
+    if(!modelReady){
+      statusText.textContent="Loading the reader…";
+      loadModel().then(function(){if(running)statusText.textContent="Looking…"})
+        .catch(function(){statusText.textContent="Reader couldn't load — check your connection"});
+    }
+    detectTimer=setTimeout(detectLoop,1200);return;
+  }
+  if(cam.readyState<2){detectTimer=setTimeout(detectLoop,350);return}
+  model.detect(cam).then(function(preds){
+    handlePreds(preds,cam.videoWidth,cam.videoHeight);
+    if(running&&!usingPhoto)detectTimer=setTimeout(detectLoop,650);
+  }).catch(function(){detectTimer=setTimeout(detectLoop,900)});
+}
+
+/* ---------- camera / photo ---------- */
+function enterApp(){
+  startEl.style.display="none";readout.hidden=false;statusEl.hidden=false;frame.hidden=false;
+}
+function gum(constraints){
+  var md=navigator.mediaDevices;
+  if(md&&md.getUserMedia)return md.getUserMedia(constraints);
+  var legacy=navigator.getUserMedia||navigator.webkitGetUserMedia||navigator.mozGetUserMedia;
+  if(legacy)return new Promise(function(resolve,reject){legacy.call(navigator,constraints,resolve,reject)});
+  var err=new Error("unsupported");err.name="NotSupportedError";
+  return Promise.reject(err);
+}
+function cameraBlocked(errName){
+  if(errName==="NotAllowedError"||errName==="SecurityError"||!window.isSecureContext)
+    startMsg.textContent="Live camera is blocked in this browser — no problem. Tap the green Open phone camera button above, snap it, and I'll price it the same way.";
+  else if(errName==="NotFoundError"||errName==="OverconstrainedError")
+    startMsg.textContent="No live camera found here. Tap the green Open phone camera button above instead.";
+  else
+    startMsg.textContent="Live camera wouldn't open here. Tap the green Open phone camera button above instead — same pricing, one snap.";
+}
+function openCamera(){
+  startMsg.textContent="";
+  var btn=$("openCam");btn.textContent="Opening live camera…";btn.disabled=true;
+  loadModel().catch(function(){});
+  var tries=[
+    {video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false},
+    {video:{facingMode:{ideal:"environment"}},audio:false},
+    {video:true,audio:false}];
+  (function attempt(i){
+    gum(tries[i]).then(function(s){
+      btn.disabled=false;btn.textContent="Try live camera instead";
+      stream=s;cam.srcObject=s;cam.style.display="block";photoView.style.display="none";
+      usingPhoto=false;
+      enterApp();running=true;statusText.textContent="Looking…";frame.classList.add("looking");
+      var playPromise=cam.play();if(playPromise&&playPromise.catch)playPromise.catch(function(){});
+      warmSpeech();
+      detectLoop();
+    }).catch(function(err){
+      var errName=err&&err.name;
+      if(i<tries.length-1&&(errName==="OverconstrainedError"||errName==="NotReadableError"||errName==="NotFoundError"||errName==="TypeError")){
+        attempt(i+1);return;
+      }
+      btn.disabled=false;btn.textContent="Try live camera again";
+      cameraBlocked(errName);
+    });
+  })(0);
+}
+function readPhoto(){
+  statusText.textContent="Reading photo…";frame.classList.add("looking");
+  $("retryBtn").hidden=true;
+  itemEl.textContent="Reading your photo…";priceEl.textContent="";
+  rangeEl.textContent=model?"One second…":"Loading the reader — the first read takes a few seconds.";
+  loadModel().then(function(m){return m.detect(photoView)}).then(function(preds){
+    frame.classList.remove("looking");statusText.textContent="Photo";
+    candidate=null;candidateHits=0;
+    var usable=(preds||[]).filter(function(p){return p.score>=.45&&knownClass(p.class)})
+      .sort(function(a,b){return b.score-a.score});
+    drawBoxes(usable,photoView.naturalWidth,photoView.naturalHeight);
+    if(usable.length){
+      setCurrent(usable[0].class,true);
+    }else{
+      current=null;
+      itemEl.textContent="Couldn't make that out";priceEl.textContent="";
+      rangeEl.textContent="Try a closer, brighter photo — tap Price another.";
+      speak("I couldn't make that out. Try a closer, brighter photo.");
+    }
+  }).catch(function(){
+    frame.classList.remove("looking");statusText.textContent="Photo";
+    current=null;
+    itemEl.textContent="Reader couldn't load";priceEl.textContent="";
+    rangeEl.textContent="Tap Try reading again — it usually goes through the second time. No need to retake the photo.";
+    $("retryBtn").hidden=false;
+    speak("The reader couldn't load. Tap try reading again.");
+  });
+}
+function usePhotoFile(file){
+  if(!file)return;
+  if(photoUrl)URL.revokeObjectURL(photoUrl);
+  photoUrl=URL.createObjectURL(file);
+  var url=photoUrl;
+  photoView.onload=function(){
+    usingPhoto=true;running=false;clearTimeout(detectTimer);
+    if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+    cam.style.display="none";photoView.style.display="block";
+    enterApp();
+    readPhoto();
+  };
+  photoView.src=url;
+}
+
+/* ---------- controls ---------- */
+$("hearBtn").onclick=function(){
+  if(current)announce(current,true);
+  else speak("Snap a photo of something and I'll tell you what it's worth.");
+};
+$("retryBtn").onclick=function(){warmSpeech();readPhoto()};
+function openPhoneCamera(){warmSpeech();$("camPick").click()}
+$("againBtn").onclick=function(){
+  if(usingPhoto){openPhoneCamera();return}
+  current=null;candidate=null;candidateHits=0;lastSpokenKey="";
+  showCurrent();statusText.textContent="Looking…";frame.classList.add("looking");
+  speak("Point me at the next thing.");
+};
+$("openCam").onclick=openCamera;
+$("phoneCam").addEventListener("click",warmSpeech);
+$("usePhoto").addEventListener("click",warmSpeech);
+[["phoneCam","camPick"],["usePhoto","filePick"]].forEach(function(pair){
+  $(pair[0]).addEventListener("keydown",function(e){
+    if(e.key==="Enter"||e.key===" "){e.preventDefault();warmSpeech();$(pair[1]).click()}
+  });
+});
+$("filePick").addEventListener("change",function(){usePhotoFile(this.files[0]);this.value=""});
+$("camPick").addEventListener("change",function(){usePhotoFile(this.files[0]);this.value=""});
+
+/* Every open starts clean. */
+function freshStart(){
+  running=false;usingPhoto=false;
+  clearTimeout(detectTimer);
+  if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+  cam.srcObject=null;cam.style.display="none";
+  photoView.removeAttribute("src");photoView.style.display="none";
+  if(photoUrl){URL.revokeObjectURL(photoUrl);photoUrl=null}
+  current=null;candidate=null;candidateHits=0;lastSpokenKey="";
+  $("openCam").textContent="Try live camera instead";$("openCam").disabled=false;startMsg.textContent="";
+  $("retryBtn").hidden=true;
+  if("speechSynthesis" in window)speechSynthesis.cancel();
+  drawBoxes([],0,0);showCurrent();
+  readout.hidden=true;statusEl.hidden=true;frame.hidden=true;
+  frame.classList.remove("looking");
+  startEl.style.display="";
+}
+window.addEventListener("pageshow",function(e){if(e.persisted)freshStart()});
+window.addEventListener("pagehide",function(){
+  if(stream){stream.getTracks().forEach(function(t){t.stop()})}
+  if("speechSynthesis" in window)speechSynthesis.cancel();
+});
+window.addEventListener("resize",function(){drawBoxes([],0,0)});
+if(/FBAN|FBAV|FB_IAB|MicroMessenger|musical_ly/i.test(navigator.userAgent||"")){
+  $("inAppNote").hidden=false;
+}
+/* Start loading the reader the moment the page opens. */
+loadModel().catch(function(){
+  $("readerState").textContent="Reader will load when you snap — give it a few seconds.";
+});
+})();
+</script>
+</body>
+</html>
