@@ -32,7 +32,7 @@
   #status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:8px;vertical-align:1px}
   #readout{position:absolute;left:0;right:0;bottom:0;padding:0 22px calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   #item{font-size:clamp(26px,6vw,40px);font-weight:700;line-height:1.1;text-transform:capitalize;text-shadow:0 2px 14px rgba(0,0,0,.6)}
-  #price{font-size:clamp(64px,17vw,118px);font-weight:800;line-height:1;letter-spacing:-.02em;color:#4ade80;text-shadow:0 3px 20px rgba(0,0,0,.65);margin-top:2px}
+  #price{font-size:clamp(72px,19vw,128px);font-weight:900;line-height:1;letter-spacing:-.03em;color:#4ade80;text-shadow:0 0 34px rgba(74,222,128,.55),0 3px 20px rgba(0,0,0,.65);margin-top:2px}
   #range{font-size:17px;color:rgba(255,255,255,.85);margin-top:6px;font-weight:500}
   .btnrow{display:flex;gap:10px;margin-top:16px}
   #hearBtn{flex:1;border:0;border-radius:16px;padding:14px;font-size:17px;font-weight:700;background:#4ade80;color:#06280f}
@@ -42,14 +42,14 @@
   #retryBtn{margin-top:12px;width:100%;border:0;border-radius:16px;padding:15px;font-size:18px;font-weight:700;background:#4ade80;color:#06280f}
   #readerState{font-size:14px;color:#9aa0a8;margin-top:14px;text-align:center;font-weight:600}
   #readerState.ready{color:#4ade80}
-  #start{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:26px 22px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:radial-gradient(120% 90% at 50% 0%,#26292e 0%,#0a0a0b 62%)}
+  #start{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:26px 22px calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:radial-gradient(110% 70% at 50% -10%,rgba(74,222,128,.45) 0%,rgba(250,204,21,.22) 34%,rgba(10,10,11,0) 62%),linear-gradient(180deg,#101a12 0%,#0a0a0b 58%)}
   #start .eye{margin-bottom:auto;padding-top:8vh;text-align:center}
-  #start h1{font-size:clamp(34px,9vw,52px);line-height:1.05;margin:0 0 10px;font-weight:800;letter-spacing:-.02em}
+  #start h1{font-size:clamp(52px,15vw,84px);line-height:.95;margin:0 0 12px;font-weight:900;letter-spacing:-.03em;background:linear-gradient(92deg,#fff 10%,#facc15 48%,#4ade80 90%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 22px rgba(74,222,128,.35))}
   #start p{font-size:19px;line-height:1.4;color:#c9ccd1;margin:0 0 14px}
   #start .openNote{font-size:15px;line-height:1.45;color:#9aa0a8;margin:0 0 22px}
   #start .openNote strong{color:#4ade80;font-weight:700}
   label.bigbtn,label.ghostbtn{display:block;text-align:center;box-sizing:border-box;cursor:pointer}
-  .bigbtn{width:100%;border:0;border-radius:18px;padding:19px;font-size:20px;font-weight:700;background:#4ade80;color:#06280f}
+  .bigbtn{width:100%;border:0;border-radius:20px;padding:22px;font-size:22px;font-weight:900;background:linear-gradient(92deg,#4ade80,#a3e635);color:#052e12;box-shadow:0 10px 34px rgba(74,222,128,.45),inset 0 1px 0 rgba(255,255,255,.65)}
   .bigbtn:active{background:#35c96d}
   .ghostbtn{width:100%;border:1px solid #3a3d42;border-radius:18px;padding:16px;font-size:17px;font-weight:600;background:transparent;color:#fff;margin-top:12px}
   .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
@@ -116,7 +116,7 @@
   <div id="start">
     <div class="eye" aria-hidden="true"><svg width="92" height="92" viewBox="0 0 92 92" fill="none"><path d="M6 30V14a8 8 0 0 1 8-8h16M62 6h16a8 8 0 0 1 8 8v16M86 62v16a8 8 0 0 1-8 8H62M30 86H14a8 8 0 0 1-8-8V62" stroke="#4ade80" stroke-width="5" stroke-linecap="round"/><circle cx="46" cy="46" r="15" stroke="#fff" stroke-width="5"/><circle cx="46" cy="46" r="5" fill="#4ade80"/></svg></div>
     <h1>What's It</h1>
-    <p>Tap below, snap the thing, and I'll tell you what it is and what you'd get for it — out loud.</p>
+    <p>Snap it. Hear what it is — and what you'd get for it.</p>
     <p class="openNote"><strong>Open to anyone — no account, no sign-in.</strong> Your photo is read right on this phone. It isn't uploaded or saved.</p>
     <label class="bigbtn" id="phoneCam" for="camPick" role="button" tabindex="0">Open phone camera</label>
     <button class="ghostbtn" id="openCam" type="button">Try live camera instead</button>
