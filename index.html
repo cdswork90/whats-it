@@ -95,7 +95,7 @@
 </style>
 <script>
 (function(){
-  var PARTS={'group1-shard1of3': 8, 'group1-shard2of3': 8, 'group1-shard3of3': 2};
+  var PARTS={'group1-shard1of3': 8, 'group1-shard2of3': 8, 'group1-shard3of3': 2, 'mobilenet/group1-shard1of2': 8, 'mobilenet/group1-shard2of2': 7};
   var origFetch=window.fetch.bind(window);
   window.fetch=function(url,opts){
     var u=String(url);
@@ -169,7 +169,7 @@
     <p id="inAppNote" hidden>You're inside another app's browser, so live view may not open here — that's normal. The phone camera button above still works. For live view, tap the ⋯ menu and choose “Open in browser.”</p>
     <div id="readerState">Loading the reader…</div>
     <div id="startMsg" role="alert"></div>
-    <div id="versionNote">What's It · Dec 13 upload fix — if you don't see the gold Upload a photo button, close and reopen the link</div>
+    <div id="versionNote">What's It · Dec 13 two-reader fix — if you don't see this line, close and reopen the link</div>
   </div>
 </div>
 
@@ -210,7 +210,14 @@ var EXTRA={
 "water heater":[150,500],"generator":[200,700],"lawn mower":[60,300],"weed eater":[30,120],
 "chainsaw":[50,220],"drill":[25,110],"tool box":[20,90],"treadmill":[150,600],
 "exercise bike":[60,280],"guitar":[60,400],"piano":[200,1500],"mattress":[50,300],
-"rug":[25,160],"mirror":[15,90],"stroller":[30,140],"car seat":[25,110]
+"rug":[25,160],"mirror":[15,90],"stroller":[30,140],"car seat":[25,110],"lighter":[1,15],"sunglasses":[5,60],"watch":[15,250],
+"wallet":[5,40],"bathtub":[60,300],"bookcase":[30,180],"wardrobe":[60,300],
+"coffee maker":[15,80],"blender":[10,60],"iron":[8,35],"sewing machine":[40,220],
+"projector":[60,350],"camera":[40,400],"headphones":[15,180],"game console":[80,350],
+"baby crib":[40,180],"wheelchair":[60,350],"ladder":[25,120],"shovel":[8,35],
+"axe":[10,45],"hammer":[5,25],"screwdriver":[3,15],"wrench":[5,30],"flashlight":[5,30],
+"tent":[30,180],"sleeping bag":[15,70],"fishing rod":[15,90],"golf club":[20,150],
+"pool table":[200,900],"hot tub":[300,1500],"fireplace":[100,600],"ceiling fan":[30,140]
 };
 for(var _k in EXTRA)PRICES[_k]=EXTRA[_k];
 var SEARCH={"tower heater":"tower space heater","cell phone":"cell phone","tv":"TV","couch":"sofa couch","hair drier":"hair dryer"};
@@ -245,7 +252,14 @@ var RETAIL={
 "bottle":[5,25],"wine glass":[8,40],"cup":[5,30],"fork":[3,15],"knife":[15,90],
 "spoon":[3,15],"bowl":[8,45],"banana":[1,2],"apple":[1,3],"sandwich":[6,14],
 "orange":[1,3],"broccoli":[2,5],"carrot":[2,4],"hot dog":[5,10],"pizza":[12,25],
-"donut":[2,5],"cake":[20,60]
+"donut":[2,5],"cake":[20,60],"lighter":[2,25],"sunglasses":[10,150],"watch":[30,600],
+"wallet":[10,80],"bathtub":[200,900],"bookcase":[80,500],"wardrobe":[200,900],
+"coffee maker":[30,200],"blender":[25,180],"iron":[20,90],"sewing machine":[100,500],
+"projector":[150,900],"camera":[100,1000],"headphones":[30,400],"game console":[200,600],
+"baby crib":[100,450],"wheelchair":[150,900],"ladder":[60,300],"shovel":[15,60],
+"axe":[25,90],"hammer":[10,50],"screwdriver":[8,35],"wrench":[12,70],"flashlight":[10,70],
+"tent":[80,450],"sleeping bag":[40,180],"fishing rod":[40,250],"golf club":[60,400],
+"pool table":[600,2500],"hot tub":[1000,6000],"fireplace":[400,2500],"ceiling fan":[80,400]
 };
 function retailFor(cls){
   var p=RETAIL[cls];
@@ -289,7 +303,7 @@ function searchTerm(cls){return SEARCH[cls]||labelFor(cls)}
    Returns ranked candidates with honest confidence — never one wrong guess
    presented as fact. */
 var AMBIG={"cell phone":1,"tv":1,"remote":1,"microwave":1,"oven":1,"refrigerator":1,"toaster":1,"laptop":1};
-var COMMON=["tower heater","speaker","fan","cell phone","tv","microwave","refrigerator","couch","chair","bicycle","laptop","lamp"];
+var COMMON=["lighter","tower heater","speaker","fan","cell phone","tv","microwave","refrigerator","couch","chair","bicycle","laptop","lamp","sunglasses","watch","camera","headphones"];
 function analyze(preds,srcW,srcH){
   var byCls={};
   (preds||[]).forEach(function(p){
@@ -311,11 +325,23 @@ function analyze(preds,srcW,srcH){
       list.sort(function(a,b){return b.score-a.score});
     }
   }
+  /* A lighter in a hand reads as a little "fire hydrant" to the 80-class
+     reader. A hydrant is big and on the ground; a small/high box is not. */
+  var fh=null;list.forEach(function(c){if(c.cls==="fire hydrant")fh=c});
+  if(fh&&fh.bbox&&srcH){
+    var fhH=fh.bbox[3]/srcH;
+    if(fhH<.55){
+      if(!byCls["lighter"])list.push({cls:"lighter",score:Math.min(.7,fh.score*.9),derived:true});
+      fh.score*=.4;
+      list.sort(function(a,b){return b.score-a.score});
+    }
+  }
   return list.filter(function(c){return knownClass(c.cls)}).slice(0,5);
 }
 function isUnsure(cands){
   if(!cands||!cands.length)return true;
   if(cands[0].derived)return true;
+  if(cands[0].disagree)return true;
   if(cands[0].score<.75)return true;
   if(cands[1]&&cands[0].score-cands[1].score<.18)return true;
   return false;
@@ -518,6 +544,105 @@ function setCurrent(cls,forceSpeak,cands,confirmed){
   announce(current,!!forceSpeak);
 }
 
+
+/* ---------- second reader: MobileNet, ~1,000 ImageNet kinds ----------
+   Weights ship in assets/mobilenet/ (no outside hosts); classification runs
+   on this phone, photo never leaves it. Cross-checked with the 80-class
+   reader: agreement boosts confidence, disagreement hedges. */
+var mnModel=null,mnReady=null,mnTopRaw=null;
+var MN_MAP=[
+[/lighter|matchstick/,"lighter"],[/space heater/,"tower heater"],
+[/cellular telephone|cellphone|mobile phone/,"cell phone"],
+[/television|monitor/,"tv"],[/laptop|notebook/,"laptop"],
+[/electric fan|blower/,"fan"],[/loudspeaker|speaker/,"speaker"],
+[/microwave/,"microwave"],[/refrigerator|icebox/,"refrigerator"],
+[/automatic washer|washing machine/,"washing machine"],[/vacuum/,"vacuum"],
+[/lawn mower|mower/,"lawn mower"],[/chain saw|chainsaw/,"chainsaw"],
+[/electric drill|drill/,"drill"],[/grand piano|upright piano/,"piano"],
+[/acoustic guitar|electric guitar|banjo/,"guitar"],
+[/mountain bike|bicycle|tricycle/,"bicycle"],[/motor scooter|moped/,"motorcycle"],
+[/pickup|tow truck|trailer truck|moving van|garbage truck/,"truck"],
+[/sports car|limousine|minivan|convertible|racer|jeep|station wagon|cab,/,"car"],
+[/tabby|tiger cat|persian cat|siamese cat|egyptian cat|lynx/,"cat"],
+[/retriever|terrier|spaniel|shepherd|poodle|husky|corgi|chihuahua|bulldog|beagle|boxer|dachshund|pug|mastiff|collie|dalmatian|rottweiler|doberman|malamute|samoyed|pomeranian|pekinese|papillon|borzoi|whippet|greyhound|bloodhound|basset|bluetick|coonhound|vizsla|weimaraner|ridgeback|deerhound|wolfhound|affenpinscher|basenji|schipperke|groenendael|malinois|briard|kelpie|komondor|kuvasz|schipperke|affenpinscher|entlebucher|appenzeller|bernese|greater swiss|tibetan mastiff|french bulldog|great dane|saint bernard|eskimo dog|dingo|dhole|african hunting dog/,"dog"],
+[/coffee mug/,"cup"],[/water bottle|wine bottle|beer bottle|pop bottle/,"bottle"],
+[/table lamp|lampshade/,"lamp"],[/toilet seat/,"toilet"],[/bathtub/,"bathtub"],
+[/sunglasses|sunglass/,"sunglasses"],[/wallet|billfold/,"wallet"],
+[/analog clock|digital clock|wall clock/,"clock"],[/backpack/,"backpack"],
+[/purse|handbag/,"handbag"],[/bookcase/,"bookcase"],[/wardrobe|chiffonier/,"wardrobe"],
+[/coffee maker|espresso maker/,"coffee maker"],[/blender/,"blender"],
+[/iron,|electric iron/,"iron"],[/sewing machine/,"sewing machine"],
+[/projector/,"projector"],[/reflex camera|camera/,"camera"],
+[/headphone|earphone/,"headphones"],[/joystick|game/,"game console"],
+[/crib|cot/,"baby crib"],[/wheelchair/,"wheelchair"],[/ladder/,"ladder"],
+[/shovel/,"shovel"],[/hatchet|axe/,"axe"],[/hammer/,"hammer"],
+[/screwdriver/,"screwdriver"],[/wrench/,"wrench"],[/flashlight|torch/,"flashlight"],
+[/tent/,"tent"],[/sleeping bag/,"sleeping bag"],[/fishing/,"fishing rod"],
+[/golf/,"golf club"],[/pool table|billiard/,"pool table"],[/hot tub|jacuzzi/,"hot tub"],
+[/fireplace|fire screen/,"fireplace"],[/ceiling fan/,"ceiling fan"],
+[/dishwasher/,"dishwasher"],[/stove|range/,"stove"],[/toaster/,"toaster"],
+[/hair spray|hair dryer|blow dryer/,"hair drier"],[/teddy/,"teddy bear"],
+[/rocking chair|folding chair|barber chair|throne/,"chair"],
+[/studio couch|day bed|sofa/,"couch"],[/dining table|desk/,"desk"],
+[/chest|dresser|drawer/,"dresser"],[/four-poster|bed/,"bed"],
+[/power drill|hand drill/,"drill"],[/toolbox|tool box|chest/,"tool box"],
+[/treadmill/,"treadmill"],[/exercise bike|stationary bike/,"exercise bike"],
+[/grill|barbecue|rotisserie/,"grill"],[/generator/,"generator"],
+[/air conditioner/,"air conditioner"],[/water heater|boiler/,"water heater"],
+[/computer keyboard|typewriter keyboard/,"keyboard"],[/computer mouse/,"mouse"],
+[/remote control/,"remote"],[/stopwatch|watch/,"watch"],
+[/canoe|kayak|schooner|catamaran|trimaran|speedboat|lifeboat|container ship|liner/,"boat"],
+[/airliner|warplane|airship/,"airplane"],[/school bus|trolleybus|minibus/,"bus"],
+[/snowmobile|go-kart|golfcart|limousine/,"car"],[/cradle|bassinet/,"baby crib"]
+];
+function mnMap(name){
+  var n=(" "+String(name||"").toLowerCase()+" ");
+  for(var i=0;i<MN_MAP.length;i++)if(MN_MAP[i][0].test(n))return MN_MAP[i][1];
+  return null;
+}
+function loadMN(){
+  if(mnModel)return Promise.resolve(mnModel);
+  if(mnReady)return mnReady;
+  mnReady=loadModel().then(function(){
+    if(typeof mobilenet==="undefined")return loadScript("assets/mobilenet.min.js?v=20261213m");
+  }).then(function(){
+    return mobilenet.load({version:2,alpha:.5,modelUrl:"assets/mobilenet/model.json"});
+  }).then(function(m){
+    mnModel=m;
+    var rs=$("readerState");rs.textContent="Readers ready — two readers, 1,000+ kinds";rs.classList.add("ready");
+    return m;
+  });
+  mnReady.catch(function(){mnReady=null});
+  return mnReady;
+}
+function classifyMN(img){
+  return loadMN().then(function(m){return m.classify(img,5)}).then(function(res){
+    mnTopRaw=res&&res[0]?res[0].className.split(",")[0]:null;
+    var out=[],seen={};
+    (res||[]).forEach(function(r){
+      var cls=mnMap(r.className);
+      if(cls&&knownClass(cls)&&!seen[cls]){seen[cls]=1;out.push({cls:cls,score:r.probability,mn:true})}
+    });
+    return out;
+  }).catch(function(){return []});
+}
+/* Merge both readers. Agreement = sure. Disagreement = hedge, both shown.
+   A strong second-reader hit outranks a weak/implausible first-reader hit
+   (lighter over fire hydrant). */
+function mergeCands(coco,mn){
+  var byCls={};
+  (coco||[]).forEach(function(c){byCls[c.cls]={cls:c.cls,score:c.score,derived:!!c.derived}});
+  (mn||[]).forEach(function(c){
+    if(byCls[c.cls]){byCls[c.cls].score=Math.min(.98,byCls[c.cls].score+.25);byCls[c.cls].agree=true;byCls[c.cls].derived=false}
+    else byCls[c.cls]={cls:c.cls,score:c.score,mn:true};
+  });
+  var list=Object.keys(byCls).map(function(k){return byCls[k]});
+  list.sort(function(a,b){return b.score-a.score});
+  var top=list[0];
+  if(top&&!top.agree&&(mn||[]).length&&(coco||[]).length&&top.cls!==coco[0].cls)top.disagree=true;
+  return list.slice(0,5);
+}
+
 /* ---------- reader + detection ---------- */
 /* Open page: no account, sign-in, contact form, upload, analytics, or
    storage. The reader ships inside this page (assets/) and detection runs
@@ -551,7 +676,7 @@ function loadModel(){
   }
   modelReady=attempt(0).then(function(m){
     model=m;
-    var rs=$("readerState");rs.textContent="Reader ready";rs.classList.add("ready");
+    var rs=$("readerState");if(!mnModel){rs.textContent="Reader ready";rs.classList.add("ready")}
     return m;
   });
   modelReady.catch(function(){modelReady=null});
@@ -659,11 +784,16 @@ function readPhoto(){
   retryMode="read";$("retryBtn").textContent="Try reading again";$("retryBtn").hidden=true;
   itemEl.textContent="Reading your photo…";priceEl.textContent="";
   rangeEl.textContent=model?"One second…":"Loading the reader — the first read takes a few seconds.";
-  loadModel().then(function(m){return m.detect(photoView)}).then(function(preds){
+  loadModel().then(function(m){
+    return Promise.all([m.detect(photoView),classifyMN(photoView)]);
+  }).then(function(both){
+    var preds=both[0],mn=both[1];
     frame.classList.remove("looking");statusText.textContent="Photo";
     candidate=null;candidateHits=0;
-    var usable=analyze(preds,photoView.naturalWidth,photoView.naturalHeight)
-      .filter(function(c){return c.score>=.3});
+    var usable=mergeCands(
+      analyze(preds,photoView.naturalWidth,photoView.naturalHeight).filter(function(c){return c.score>=.3}),
+      mn.filter(function(c){return c.score>=.12}))
+      .filter(function(c){return c.score>=.18});
     drawBoxes((preds||[]).filter(function(p){return p.score>=.35}),photoView.naturalWidth,photoView.naturalHeight);
     if(usable.length){
       setCurrent(usable[0].cls,true,usable);
@@ -768,8 +898,8 @@ if(/FBAN|FBAV|FB_IAB|MicroMessenger|musical_ly/i.test(navigator.userAgent||"")){
   $("inAppNote").hidden=false;
 }
 /* Start loading the reader the moment the page opens. */
-loadModel().catch(function(){
-  $("readerState").textContent="Reader will load when you snap — give it a few seconds.";
+loadModel().then(function(){return loadMN()}).catch(function(){
+  $("readerState").textContent="Readers will load when you snap — give it a few seconds.";
 });
 })();
 </script>
