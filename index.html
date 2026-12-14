@@ -34,6 +34,20 @@
   #item{font-size:clamp(26px,6vw,40px);font-weight:700;line-height:1.1;text-transform:capitalize;text-shadow:0 2px 14px rgba(0,0,0,.6)}
   #price{font-size:clamp(72px,19vw,128px);font-weight:900;line-height:1;letter-spacing:-.03em;color:#4ade80;text-shadow:0 0 34px rgba(74,222,128,.55),0 3px 20px rgba(0,0,0,.65);margin-top:2px}
   #range{font-size:17px;color:rgba(255,255,255,.85);margin-top:6px;font-weight:500}
+  #readout{max-height:82dvh;overflow-y:auto;scrollbar-width:none}
+  #readout::-webkit-scrollbar{display:none}
+  #confidence{font-size:15px;font-weight:700;color:#fcd34d;margin-top:6px;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+  #chipsWrap{margin-top:12px}
+  #chipsLabel{font-size:14px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:rgba(255,255,255,.85);margin-bottom:8px}
+  #chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.45);backdrop-filter:blur(8px);color:#fff;border-radius:999px;padding:10px 14px;font-size:15px;font-weight:700;min-height:44px}
+  .chip:active{background:#4ade80;color:#06280f}
+  .chip.on{background:#4ade80;color:#06280f;border-color:#4ade80}
+  #refs{margin-top:12px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:12px 14px;backdrop-filter:blur(10px)}
+  #refsTitle{font-size:14px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;margin-bottom:8px}
+  #refLinks{display:flex;flex-wrap:wrap;gap:8px}
+  .ref{color:#052e12;background:#facc15;text-decoration:none;font-weight:800;font-size:14px;border-radius:999px;padding:9px 12px}
+  #refsNote{font-size:13px;color:rgba(255,255,255,.8);margin-top:8px;line-height:1.35}
   .btnrow{display:flex;gap:10px;margin-top:16px}
   #hearBtn{flex:1;border:0;border-radius:16px;padding:14px;font-size:17px;font-weight:700;background:#4ade80;color:#06280f}
   #hearBtn:active{background:#35c96d}
@@ -109,6 +123,9 @@
     <div id="item">Point at something</div>
     <div id="price"></div>
     <div id="range">Hold it in the frame — I'll read it live.</div>
+    <div id="confidence" hidden></div>
+    <div id="chipsWrap" hidden><div id="chipsLabel">Not it? Tap what it is</div><div id="chips"></div></div>
+    <div id="refs" hidden><div id="refsTitle">Check it across sites</div><div id="refLinks"></div><div id="refsNote">eBay Sold = prices people actually paid. The rest are asking prices. My number above is a typical used range — cross-check it here.</div></div>
     <div class="btnrow">
       <button id="hearBtn" type="button">Hear it</button>
       <button id="againBtn" type="button">Price another</button>
@@ -158,6 +175,20 @@ var PRICES={
 "refrigerator":[220,850],"book":[3,20],"clock":[10,50],"vase":[8,45],"scissors":[4,18],
 "teddy bear":[6,30],"hair drier":[10,35],"toothbrush":[2,8]
 };
+/* Expanded catalog the bundled reader can't name on its own (heater, speaker,
+   fan...). Reachable via candidate logic + one-tap correction chips. */
+var EXTRA={
+"tower heater":[20,60],"heater":[15,60],"speaker":[15,120],"fan":[10,50],
+"air purifier":[25,90],"air conditioner":[80,300],"lamp":[10,60],"desk":[40,180],
+"dresser":[50,220],"washing machine":[150,500],"dryer":[120,420],"vacuum":[30,150],
+"grill":[40,220],"stove":[150,550],"dishwasher":[120,400],"freezer":[100,380],
+"water heater":[150,500],"generator":[200,700],"lawn mower":[60,300],"weed eater":[30,120],
+"chainsaw":[50,220],"drill":[25,110],"tool box":[20,90],"treadmill":[150,600],
+"exercise bike":[60,280],"guitar":[60,400],"piano":[200,1500],"mattress":[50,300],
+"rug":[25,160],"mirror":[15,90],"stroller":[30,140],"car seat":[25,110]
+};
+for(var _k in EXTRA)PRICES[_k]=EXTRA[_k];
+var SEARCH={"tower heater":"tower space heater","cell phone":"cell phone","tv":"TV","couch":"sofa couch","hair drier":"hair dryer"};
 var LABELS={"couch":"sofa","tv":"TV","cell phone":"phone","hair drier":"hair dryer","dining table":"table","potted plant":"plant","sports ball":"ball"};
 /* Identified and said out loud, but not something with a price tag. */
 var PRICELESS={"elephant":1,"bear":1,"zebra":1,"giraffe":1,"train":1};
@@ -181,6 +212,45 @@ function priceFor(cls){
   return {lo:lo,hi:hi,mid:mid};
 }
 function labelFor(cls){return LABELS[cls]||cls}
+function searchTerm(cls){return SEARCH[cls]||labelFor(cls)}
+/* Second in-page reference check: the bundled reader only knows ~80 classes
+   (no heater/speaker/fan), so a tall mesh-front tower heater collapses to
+   "cell phone". Cross-check shape + size: a tall, frame-filling box read as
+   phone/TV/remote/appliance is far more likely a heater, speaker or fan.
+   Returns ranked candidates with honest confidence — never one wrong guess
+   presented as fact. */
+var AMBIG={"cell phone":1,"tv":1,"remote":1,"microwave":1,"oven":1,"refrigerator":1,"toaster":1,"laptop":1};
+var COMMON=["tower heater","speaker","fan","cell phone","tv","microwave","refrigerator","couch","chair","bicycle","laptop","lamp"];
+function analyze(preds,srcW,srcH){
+  var byCls={};
+  (preds||[]).forEach(function(p){
+    if(!p||p.score<.25)return;
+    if(!byCls[p.class]||p.score>byCls[p.class].score)byCls[p.class]=p;
+  });
+  var list=Object.keys(byCls).map(function(c){return{cls:c,score:byCls[c].score,bbox:byCls[c].bbox}});
+  list.sort(function(a,b){return b.score-a.score});
+  var top=list[0];
+  if(top&&AMBIG[top.cls]&&top.bbox&&srcW&&srcH){
+    var bw=top.bbox[2]/srcW,bh=top.bbox[3]/srcH,aspect=top.bbox[3]/Math.max(1,top.bbox[2]);
+    var tallBig=(aspect>1.6&&bh>.45)||(bh>.65&&bw>.3);
+    if(tallBig){
+      var base=Math.min(.72,top.score);
+      [["tower heater",base],["speaker",base*.82],["fan",base*.68],["air purifier",base*.5]].forEach(function(pair){
+        if(!byCls[pair[0]])list.push({cls:pair[0],score:pair[1],derived:true});
+      });
+      list.forEach(function(c){if(c.cls==="cell phone"||c.cls==="remote")c.score*=.45});
+      list.sort(function(a,b){return b.score-a.score});
+    }
+  }
+  return list.filter(function(c){return knownClass(c.cls)}).slice(0,5);
+}
+function isUnsure(cands){
+  if(!cands||!cands.length)return true;
+  if(cands[0].derived)return true;
+  if(cands[0].score<.75)return true;
+  if(cands[1]&&cands[0].score-cands[1].score<.18)return true;
+  return false;
+}
 
 /* ---------- voice: natural, conversational ---------- */
 function pickVoice(){
@@ -227,6 +297,10 @@ function announce(c,force){
     return;
   }
   var amt=words(c.price)+" dollars";
+  if(c.unsure){
+    speak("That might be "+article(c.label)+" "+c.label+" — I'm not sure. If it is, you'd get about "+amt+". If that's wrong, tap what it really is on the screen.");
+    return;
+  }
   var lines=[
     "That's "+article(c.label)+" "+c.label+". You'd get about "+amt+" for it.",
     "Looks like "+article(c.label)+" "+c.label+" to me. I'd say around "+amt+".",
@@ -248,12 +322,50 @@ function helpFor(c){
   $("fixBtn").textContent=ANIMALS[c.cls]?"🐾 Help me with it — show me how":"🔧 Fix it — show me how";
   $("help").hidden=false;
 }
+function refLinks(cls){
+  var q=encodeURIComponent(searchTerm(cls)+" used");
+  var links=[
+    ["eBay Sold ✓ paid","https://www.ebay.com/sch/i.html?_nkw="+q+"&LH_Sold=1&LH_Complete=1"],
+    ["Google","https://www.google.com/search?q="+q+"+price"],
+    ["Walmart","https://www.walmart.com/search?q="+encodeURIComponent(searchTerm(cls))],
+    ["Amazon","https://www.amazon.com/s?k="+encodeURIComponent(searchTerm(cls))],
+    ["FB Marketplace","https://www.facebook.com/marketplace/search/?query="+encodeURIComponent(searchTerm(cls))]
+  ];
+  $("refLinks").innerHTML=links.map(function(l){
+    return '<a class="ref" target="_blank" rel="noopener" href="'+l[1]+'">'+l[0]+"</a>";
+  }).join("");
+  $("refs").hidden=false;
+}
+function renderChips(){
+  var seen={},order=[];
+  (current&&current.cands||[]).forEach(function(c){if(!seen[c.cls]){seen[c.cls]=1;order.push(c)}});
+  COMMON.forEach(function(cls){if(!seen[cls]&&order.length<10){seen[cls]=1;order.push({cls:cls})}});
+  $("chips").innerHTML=order.map(function(c){
+    var pct=(typeof c.score==="number")?" "+Math.round(c.score*100)+"%":"";
+    var on=current&&current.cls===c.cls?' class="chip on"':' class="chip"';
+    return "<button type=\"button\""+on+" data-cls=\""+c.cls+"\">"+labelFor(c.cls)+pct+"</button>";
+  }).join("");
+  Array.prototype.forEach.call($("chips").children,function(btn){
+    btn.onclick=function(){warmSpeech();setCurrent(btn.getAttribute("data-cls"),true,current?current.cands:null,true)};
+  });
+  $("chipsWrap").hidden=false;
+}
 function showCurrent(){
-  if(!current){$("help").hidden=true;
+  if(!current){$("help").hidden=true;$("chipsWrap").hidden=true;$("refs").hidden=true;$("confidence").hidden=true;
     itemEl.textContent="Point at something";priceEl.textContent="";
     rangeEl.textContent="Hold it in the frame — I'll read it live.";return;
   }
-  itemEl.textContent=current.label;
+  itemEl.textContent=(current.unsure?"Might be a ":"")+current.label;
+  var conf=$("confidence");
+  if(current.cands&&current.cands.length>1){
+    conf.textContent="Best guesses: "+current.cands.slice(0,3).map(function(c){
+      return labelFor(c.cls)+(typeof c.score==="number"?" "+Math.round(c.score*100)+"%":"");
+    }).join("  ·  ")+(current.unsure?" — tap the right one below":"");
+    conf.hidden=false;
+  }else if(typeof current.score==="number"){
+    conf.textContent="Reader confidence: "+Math.round(current.score*100)+"%";
+    conf.hidden=false;
+  }else conf.hidden=true;
   if(current.priceless){
     priceEl.textContent="Priceless";
     rangeEl.textContent="Not for sale — no price on that one.";
@@ -261,15 +373,21 @@ function showCurrent(){
     priceEl.textContent=money(current.price);
     rangeEl.textContent="Typical used price: "+money(current.lo)+" – "+money(current.hi);
   }
+  renderChips();
+  refLinks(current.cls);
   helpFor(current);
 }
-function setCurrent(cls,forceSpeak){
+function setCurrent(cls,forceSpeak,cands,confirmed){
+  var score=null;
+  if(cands)for(var i=0;i<cands.length;i++)if(cands[i].cls===cls)score=cands[i].score;
+  var unsure=!confirmed&&isUnsure(cands&&cands.length?cands:[{cls:cls,score:score==null?.6:score}]);
   if(PRICELESS[cls]){
-    current={cls:cls,label:labelFor(cls),price:null,lo:null,hi:null,priceless:true};
+    current={cls:cls,label:labelFor(cls),price:null,lo:null,hi:null,priceless:true,cands:cands||null,score:score,unsure:false};
   }else{
     var p=priceFor(cls);if(!p)return;
-    current={cls:cls,label:labelFor(cls),price:p.mid,lo:p.lo,hi:p.hi};
+    current={cls:cls,label:labelFor(cls),price:p.mid,lo:p.lo,hi:p.hi,cands:cands||null,score:score,unsure:unsure};
   }
+  lastSpokenKey="";
   showCurrent();
   announce(current,!!forceSpeak);
 }
@@ -330,9 +448,8 @@ function drawBoxes(preds,srcW,srcH){
   });
 }
 function handlePreds(preds,srcW,srcH){
-  var usable=(preds||[]).filter(function(p){return p.score>=.5&&knownClass(p.class)})
-    .sort(function(a,b){return b.score-a.score});
-  drawBoxes(usable,srcW,srcH);
+  var usable=analyze(preds,srcW,srcH).filter(function(c){return c.score>=.4});
+  drawBoxes((preds||[]).filter(function(p){return p.score>=.4}),srcW,srcH);
   if(!usable.length){
     candidate=null;candidateHits=0;
     statusText.textContent=current?"Live — point at the next thing":"Looking…";
@@ -341,10 +458,10 @@ function handlePreds(preds,srcW,srcH){
   }
   frame.classList.remove("looking");
   statusText.textContent="Live";
-  var top=usable[0].class;
+  var top=usable[0].cls;
   if(current&&current.cls===top){candidate=null;candidateHits=0;return}
   if(candidate===top){candidateHits++}else{candidate=top;candidateHits=1}
-  if(candidateHits>=2){candidate=null;candidateHits=0;setCurrent(top,false)}
+  if(candidateHits>=2){candidate=null;candidateHits=0;setCurrent(top,false,usable)}
 }
 function detectLoop(){
   if(!running||usingPhoto)return;
@@ -418,20 +535,21 @@ function readPhoto(){
   loadModel().then(function(m){return m.detect(photoView)}).then(function(preds){
     frame.classList.remove("looking");statusText.textContent="Photo";
     candidate=null;candidateHits=0;
-    var usable=(preds||[]).filter(function(p){return p.score>=.45&&knownClass(p.class)})
-      .sort(function(a,b){return b.score-a.score});
-    drawBoxes(usable,photoView.naturalWidth,photoView.naturalHeight);
+    var usable=analyze(preds,photoView.naturalWidth,photoView.naturalHeight)
+      .filter(function(c){return c.score>=.3});
+    drawBoxes((preds||[]).filter(function(p){return p.score>=.35}),photoView.naturalWidth,photoView.naturalHeight);
     if(usable.length){
-      setCurrent(usable[0].class,true);
+      setCurrent(usable[0].cls,true,usable);
     }else{
-      current=null;$("help").hidden=true;
+      current=null;$("help").hidden=true;$("refs").hidden=true;$("confidence").hidden=true;
       itemEl.textContent="Couldn't make that out";priceEl.textContent="";
-      rangeEl.textContent="Try a closer, brighter photo — tap Price another.";
-      speak("I couldn't make that out. Try a closer, brighter photo.");
+      rangeEl.textContent="I won't guess. Tap what it is below, or tap Price another for a closer photo.";
+      renderChips();
+      speak("I couldn't make that out, and I won't guess. Tap what it is on the screen.");
     }
   }).catch(function(){
     frame.classList.remove("looking");statusText.textContent="Photo";
-    current=null;$("help").hidden=true;
+    current=null;$("help").hidden=true;$("refs").hidden=true;$("chipsWrap").hidden=true;$("confidence").hidden=true;
     itemEl.textContent="Reader couldn't load";priceEl.textContent="";
     rangeEl.textContent="Tap Try reading again — it usually goes through the second time. No need to retake the photo.";
     $("retryBtn").hidden=false;
