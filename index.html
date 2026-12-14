@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta name="description" content="What's It — no account or sign-in. Snap something and hear what it's worth; the photo is read on your phone and isn't uploaded or saved.">
 <meta property="og:title" content="What's It">
 <meta property="og:description" content="No account or sign-in. Snap something and hear what it's worth.">
@@ -55,7 +58,10 @@
   .linkrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
   .sell{color:#fff;background:rgba(74,222,128,.22);border:1px solid #4ade80;text-decoration:none;font-weight:800;font-size:14px;border-radius:999px;padding:9px 12px}
   .note{font-size:13px;color:rgba(255,255,255,.8);margin-top:8px;line-height:1.35}
-  .btnrow{display:flex;gap:10px;margin-top:16px}
+  .btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+  #uploadBtn{flex:1 1 100%;text-align:center;box-sizing:border-box;cursor:pointer;border:0;border-radius:16px;padding:16px;font-size:18px;font-weight:900;background:linear-gradient(92deg,#facc15,#fde68a);color:#3a2a02}
+  #readout{background:linear-gradient(to top,rgba(0,0,0,.92) 55%,rgba(0,0,0,.55));border-radius:22px 22px 0 0;z-index:5}
+  #versionNote{font-size:12px;color:#7d838d;text-align:center;margin-top:10px;font-weight:600}
   #hearBtn{flex:1;border:0;border-radius:16px;padding:14px;font-size:17px;font-weight:700;background:#4ade80;color:#06280f}
   #hearBtn:active{background:#35c96d}
   #againBtn{flex:1;background:rgba(255,255,255,.14);backdrop-filter:blur(10px);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:16px;font-size:17px;font-weight:600;padding:14px}
@@ -72,7 +78,9 @@
   #start p{font-size:19px;line-height:1.4;color:#c9ccd1;margin:0 0 14px}
   #start .openNote{font-size:15px;line-height:1.45;color:#9aa0a8;margin:0 0 22px}
   #start .openNote strong{color:#4ade80;font-weight:700}
-  label.bigbtn,label.ghostbtn{display:block;text-align:center;box-sizing:border-box;cursor:pointer}
+  label.bigbtn,label.ghostbtn,label.uploadbig{display:block;text-align:center;box-sizing:border-box;cursor:pointer}
+  .uploadbig{width:100%;border:2px solid #facc15;border-radius:20px;padding:20px;font-size:21px;font-weight:900;background:rgba(250,204,21,.16);color:#fde68a;margin-top:12px}
+  .uploadbig:active{background:rgba(250,204,21,.35)}
   .bigbtn{width:100%;border:0;border-radius:20px;padding:22px;font-size:22px;font-weight:900;background:linear-gradient(92deg,#4ade80,#a3e635);color:#052e12;box-shadow:0 10px 34px rgba(74,222,128,.45),inset 0 1px 0 rgba(255,255,255,.65)}
   .bigbtn:active{background:#35c96d}
   .ghostbtn{width:100%;border:1px solid #3a3d42;border-radius:18px;padding:16px;font-size:17px;font-weight:600;background:transparent;color:#fff;margin-top:12px}
@@ -144,6 +152,7 @@
     <div class="btnrow">
       <button id="hearBtn" type="button">Hear it</button>
       <button id="againBtn" type="button">Price another</button>
+      <label id="uploadBtn" for="filePick" role="button" tabindex="0">📁 Upload a photo</label>
     </div>
     <div id="help" hidden><div id="helpText"></div><a id="fixBtn" href="#" target="_blank" rel="noopener">🔧 Fix it — show me how</a></div>
     <button id="retryBtn" type="button" hidden>Try reading again</button>
@@ -154,17 +163,18 @@
     <h1>What's It</h1>
     <p>Point at it. Get what it is, what it's worth today, what it costs new, and where to sell it.</p>
     <p class="openNote"><strong>Open to anyone — no account, no sign-in.</strong> Your photo is read right on this phone. It isn't uploaded or saved.</p>
-    <label class="bigbtn" id="phoneCam" for="camPick" role="button" tabindex="0">Open phone camera</label>
+    <label class="bigbtn" id="phoneCam" for="camPick" role="button" tabindex="0">📷 Open phone camera</label>
+    <label class="uploadbig" id="usePhoto" for="filePick" role="button" tabindex="0">📁 Upload a photo</label>
     <button class="ghostbtn" id="openCam" type="button">Try live camera instead</button>
-    <label class="ghostbtn" id="usePhoto" for="filePick" role="button" tabindex="0">Use a photo instead</label>
     <p id="inAppNote" hidden>You're inside another app's browser, so live view may not open here — that's normal. The phone camera button above still works. For live view, tap the ⋯ menu and choose “Open in browser.”</p>
     <div id="readerState">Loading the reader…</div>
     <div id="startMsg" role="alert"></div>
+    <div id="versionNote">What's It · Dec 13 upload fix — if you don't see the gold Upload a photo button, close and reopen the link</div>
   </div>
 </div>
 
-<input type="file" id="filePick" accept="image/*" class="vh" tabindex="-1" aria-hidden="true">
-<input type="file" id="camPick" accept="image/*" capture="environment" class="vh" tabindex="-1" aria-hidden="true">
+<input type="file" id="filePick" accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp" class="vh">
+<input type="file" id="camPick" accept="image/*" capture="environment" class="vh">
 
 <script>
 (function(){
@@ -253,6 +263,7 @@ var HOME_STORE={"tower heater":1,"heater":1,"fan":1,"air purifier":1,"air condit
 var ELECTRONICS={"tv":1,"laptop":1,"cell phone":1,"speaker":1,"mouse":1,"keyboard":1,"remote":1,"hair drier":1};
 
 var model=null,modelReady=null,stream=null,running=false,usingPhoto=false;
+var retryMode="read";
 var current=null,candidate=null,candidateHits=0,lastSpokenKey="",detectTimer=null,phraseIdx=0,photoUrl=null;
 
 function nice(n){
@@ -522,9 +533,9 @@ function loadScript(src){
   });
 }
 function tryLoadModel(){
-  var chain=(typeof tf==="undefined")?loadScript("assets/tf.min.js"):Promise.resolve();
+  var chain=(typeof tf==="undefined")?loadScript("assets/tf.min.js?v=20261213u"):Promise.resolve();
   return chain.then(function(){
-    if(typeof cocoSsd==="undefined")return loadScript("assets/coco-ssd.min.js");
+    if(typeof cocoSsd==="undefined")return loadScript("assets/coco-ssd.min.js?v=20261213u");
   }).then(function(){
     return cocoSsd.load({modelUrl:"assets/model/model.json"});
   });
@@ -597,7 +608,8 @@ function detectLoop(){
 
 /* ---------- camera / photo ---------- */
 function enterApp(){
-  startEl.style.display="none";readout.hidden=false;statusEl.hidden=false;frame.hidden=false;
+  startEl.style.display="none";startEl.style.visibility="hidden";startMsg.textContent="";
+  readout.hidden=false;statusEl.hidden=false;frame.hidden=false;
 }
 function gum(constraints){
   var md=navigator.mediaDevices;
@@ -644,7 +656,7 @@ function openCamera(){
 }
 function readPhoto(){
   statusText.textContent="Reading photo…";frame.classList.add("looking");
-  $("retryBtn").hidden=true;
+  retryMode="read";$("retryBtn").textContent="Try reading again";$("retryBtn").hidden=true;
   itemEl.textContent="Reading your photo…";priceEl.textContent="";
   rangeEl.textContent=model?"One second…":"Loading the reader — the first read takes a few seconds.";
   loadModel().then(function(m){return m.detect(photoView)}).then(function(preds){
@@ -671,10 +683,25 @@ function readPhoto(){
     speak("The reader couldn't load. Tap try reading again.");
   });
 }
+function photoError(msg){
+  usingPhoto=true;running=false;clearTimeout(detectTimer);
+  if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
+  cam.style.display="none";photoView.style.display="none";
+  enterApp();
+  current=null;$("help").hidden=true;$("refs").hidden=true;$("chipsWrap").hidden=true;$("confidence").hidden=true;hideValues();
+  frame.classList.remove("looking");statusText.textContent="Photo";
+  itemEl.textContent="That photo wouldn't open";priceEl.textContent="";
+  rangeEl.textContent=msg;
+  retryMode="upload";$("retryBtn").textContent="Upload a photo again";$("retryBtn").hidden=false;
+  speak("That photo wouldn't open. Tap upload a photo again and pick a different one.");
+}
 function usePhotoFile(file){
   if(!file)return;
+  var okType=/^image\//.test(file.type||"")||/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name||"");
+  if(!okType){photoError("That file isn't a photo I can read. Tap Upload a photo again and pick a JPG or PNG from your gallery.");return}
+  if(file.size>30*1024*1024){photoError("That photo is too big to read here. Pick a smaller one, or snap it with the phone camera instead.");return}
   if(photoUrl)URL.revokeObjectURL(photoUrl);
-  photoUrl=URL.createObjectURL(file);
+  try{photoUrl=URL.createObjectURL(file)}catch(e){photoError("Your browser wouldn't hand me that photo. Try again, or open this link in Chrome or Safari.");return}
   var url=photoUrl;
   photoView.onload=function(){
     usingPhoto=true;running=false;clearTimeout(detectTimer);
@@ -682,6 +709,9 @@ function usePhotoFile(file){
     cam.style.display="none";photoView.style.display="block";
     enterApp();
     readPhoto();
+  };
+  photoView.onerror=function(){
+    photoError("I couldn't open that photo — some phones save HEIC pictures this browser can't read. Screenshot it first, then upload the screenshot, or snap it with the phone camera.");
   };
   photoView.src=url;
 }
@@ -691,7 +721,7 @@ $("hearBtn").onclick=function(){
   if(current)announce(current,true);
   else speak("Snap a photo of something and I'll tell you what it's worth.");
 };
-$("retryBtn").onclick=function(){warmSpeech();readPhoto()};
+$("retryBtn").onclick=function(){warmSpeech();if(retryMode==="upload"){$("filePick").click()}else{readPhoto()}};
 function openPhoneCamera(){warmSpeech();$("camPick").click()}
 $("againBtn").onclick=function(){
   if(usingPhoto){openPhoneCamera();return}
@@ -702,7 +732,8 @@ $("againBtn").onclick=function(){
 $("openCam").onclick=openCamera;
 $("phoneCam").addEventListener("click",warmSpeech);
 $("usePhoto").addEventListener("click",warmSpeech);
-[["phoneCam","camPick"],["usePhoto","filePick"]].forEach(function(pair){
+$("uploadBtn").addEventListener("click",warmSpeech);
+[["phoneCam","camPick"],["usePhoto","filePick"],["uploadBtn","filePick"]].forEach(function(pair){
   $(pair[0]).addEventListener("keydown",function(e){
     if(e.key==="Enter"||e.key===" "){e.preventDefault();warmSpeech();$(pair[1]).click()}
   });
@@ -725,7 +756,7 @@ function freshStart(){
   drawBoxes([],0,0);showCurrent();
   readout.hidden=true;statusEl.hidden=true;frame.hidden=true;
   frame.classList.remove("looking");
-  startEl.style.display="";
+  startEl.style.display="";startEl.style.visibility="";
 }
 window.addEventListener("pageshow",function(e){if(e.persisted)freshStart()});
 window.addEventListener("pagehide",function(){
