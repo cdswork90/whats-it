@@ -162,14 +162,14 @@
     <div class="eye" aria-hidden="true"><svg width="92" height="92" viewBox="0 0 92 92" fill="none"><path d="M6 30V14a8 8 0 0 1 8-8h16M62 6h16a8 8 0 0 1 8 8v16M86 62v16a8 8 0 0 1-8 8H62M30 86H14a8 8 0 0 1-8-8V62" stroke="#4ade80" stroke-width="5" stroke-linecap="round"/><circle cx="46" cy="46" r="15" stroke="#fff" stroke-width="5"/><circle cx="46" cy="46" r="5" fill="#4ade80"/></svg></div>
     <h1>What's It</h1>
     <p>Point at it. Get what it is, what it's worth today, what it costs new, and where to sell it.</p>
-    <p class="openNote"><strong>Open to anyone — no account, no sign-in.</strong> Your photo is read right on this phone. It isn't uploaded or saved.</p>
+    <p class="openNote" id="privacyNote"><strong>Open to anyone — no account, no sign-in.</strong> Your photo is read right on this phone. It isn't uploaded or saved.</p>
     <label class="bigbtn" id="phoneCam" for="camPick" role="button" tabindex="0">📷 Open phone camera</label>
     <label class="uploadbig" id="usePhoto" for="filePick" role="button" tabindex="0">📁 Upload a photo</label>
     <button class="ghostbtn" id="openCam" type="button">Try live camera instead</button>
     <p id="inAppNote" hidden>You're inside another app's browser, so live view may not open here — that's normal. The phone camera button above still works. For live view, tap the ⋯ menu and choose “Open in browser.”</p>
     <div id="readerState">Loading the reader…</div>
     <div id="startMsg" role="alert"></div>
-    <div id="versionNote">What's It · Dec 13 two-reader fix — if you don't see this line, close and reopen the link</div>
+    <div id="versionNote">What's It · Dec 13 big-AI ready — if you don't see this line, close and reopen the link</div>
   </div>
 </div>
 
@@ -393,7 +393,7 @@ function announce(c,force){
   }
   var amt=words(c.price)+" dollars";
   var ret=c.retail?words(c.retail.mid)+" dollars":null;
-  var store=VEHICLES[c.cls]?"at a dealership":(HOME_STORE[c.cls]?"at Home Depot or Lowe's":"at the store");
+  var store=c.store?("at "+c.store):(VEHICLES[c.cls]?"at a dealership":(HOME_STORE[c.cls]?"at Home Depot or Lowe's":"at the store"));
   if(c.unsure){
     speak("That might be "+article(c.label)+" "+c.label+" — I'm not sure. If it is, in today's value, sold private party, it's worth about "+amt+(ret?". Brand new "+store+", figure around "+ret:"")+". If that's wrong, tap what it really is on the screen.");
     return;
@@ -414,7 +414,7 @@ function helpFor(c){
   var q,txt;
   if(ANIMALS[c.cls]){q="how to care for a "+c.label+" basics";txt="Need a hand with your "+c.label+"? Here's the next step — care basics, feeding, and what to watch for."}
   else if(c.priceless){q="how to identify "+c.label;txt="Want to know more about it? Here's where to start."}
-  else{q="how to fix repair a broken "+c.label+" DIY";txt="Broken or beat up? Don't toss it — here's how to fix a "+c.label+", step by step. Fix it, then it's worth more."}
+  else{q="how to fix repair a broken "+c.label+" DIY";txt=c.fix?("First step: "+c.fix+" Full walkthrough below."):("Broken or beat up? Don't toss it — here's how to fix a "+c.label+", step by step. Fix it, then it's worth more.")}
   $("helpText").textContent=txt;
   $("fixBtn").href="https://www.youtube.com/results?search_query="+encodeURIComponent(q);
   $("fixBtn").textContent=ANIMALS[c.cls]?"🐾 Help me with it — show me how":"🔧 Fix it — show me how";
@@ -519,7 +519,7 @@ function showCurrent(){
   }else{
     priceEl.textContent=money(current.price);
     rangeEl.textContent="Private-party value today (typical "+money(current.lo)+" – "+money(current.hi)+")";
-    var storeName=VEHICLES[current.cls]?"a dealership":(HOME_STORE[current.cls]?"Home Depot / Lowe's":"a retail store");
+    var storeName=current.store||(VEHICLES[current.cls]?"a dealership":(HOME_STORE[current.cls]?"Home Depot / Lowe's":"a retail store"));
     $("privateLine").innerHTML="In today's value, if you sold it private party: <b>"+money(current.price)+"</b> <span style='color:rgba(255,255,255,.75)'>(typical "+money(current.lo)+" – "+money(current.hi)+")</span>";
     $("retailLine").innerHTML=current.retail?("To buy it new at "+storeName+": <b>"+money(current.retail.mid)+"</b> <span style='color:rgba(255,255,255,.75)'>(typical "+money(current.retail.lo)+" – "+money(current.retail.hi)+")</span>"):"";
     $("values").hidden=false;
@@ -641,6 +641,67 @@ function mergeCands(coco,mn){
   var top=list[0];
   if(top&&!top.agree&&(mn||[]).length&&(coco||[]).length&&top.cls!==coco[0].cls)top.disagree=true;
   return list.slice(0,5);
+}
+
+
+/* ---------- big AI (Haiku route) ----------
+   Route: photo shrunk to ~768px on this phone (canvas re-encode strips
+   EXIF/GPS) -> Cloudflare Worker proxy (worker/ in the repo) -> Anthropic
+   Claude Haiku vision -> answer. Key lives only as a Worker secret.
+   BIG_AI_URL stays empty until the proxy is deployed; empty = on-phone
+   readers only, and the privacy line says exactly that. */
+var BIG_AI_URL=""; /* e.g. "https://whats-it-big-ai.<account>.workers.dev" */
+function privacyCopy(){
+  var el=$("privacyNote");if(!el)return;
+  el.innerHTML=BIG_AI_URL
+    ? "<strong>Open to anyone — no account, no sign-in.</strong> A shrunk copy of your photo (location stripped) is sent to Anthropic's AI to identify it. We don't store it, they don't train on it, and they delete it within 30 days."
+    : "<strong>Open to anyone — no account, no sign-in.</strong> Your photo is read right on this phone. It isn't uploaded or saved.";
+}
+function shrunkPhotoB64(){
+  return new Promise(function(resolve){
+    try{
+      var w=photoView.naturalWidth,h=photoView.naturalHeight;
+      if(!w||!h){resolve(null);return}
+      var scale=Math.min(1,768/Math.max(w,h));
+      var c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));
+      c.getContext("2d").drawImage(photoView,0,0,c.width,c.height);
+      var url=c.toDataURL("image/jpeg",.8);
+      resolve(url.split(",")[1]||null);
+    }catch(e){resolve(null)}
+  });
+}
+function askBigAI(){
+  if(!BIG_AI_URL)return Promise.resolve(null);
+  return shrunkPhotoB64().then(function(b64){
+    if(!b64)return null;
+    var ctrl=("AbortController" in window)?new AbortController():null;
+    var timer=ctrl?setTimeout(function(){ctrl.abort()},15000):null;
+    return fetch(BIG_AI_URL,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({image:b64,media_type:"image/jpeg"}),
+      signal:ctrl?ctrl.signal:undefined})
+      .then(function(r){if(timer)clearTimeout(timer);return r.ok?r.json():null})
+      .catch(function(){if(timer)clearTimeout(timer);return null});
+  });
+}
+function setBigCurrent(a){
+  var label=String(a.item||"").trim();if(!label)return false;
+  var cls=mnMap(label)||label.toLowerCase();
+  if(!knownClass(cls))cls=label.toLowerCase();
+  var conf=(typeof a.confidence==="number")?a.confidence:.6;
+  var lo=a.private_lo,hi=a.private_hi;
+  if(a.priceless||lo==null||hi==null){
+    current={cls:cls,label:label,price:null,lo:null,hi:null,retail:null,
+      priceless:true,cands:null,score:conf,unsure:conf<.6,bigAI:true,fix:a.fix||null};
+  }else{
+    if(hi<lo){var t=lo;lo=hi;hi=t}
+    var retail=null;
+    if(a.new_lo!=null&&a.new_hi!=null)retail={lo:nice(a.new_lo),hi:nice(a.new_hi),mid:nice((a.new_lo+a.new_hi)/2)};
+    current={cls:cls,label:label,price:nice((lo+hi)/2),lo:nice(lo),hi:nice(hi),
+      retail:retail,store:a.store||null,cands:null,score:conf,unsure:conf<.6,bigAI:true,fix:a.fix||null};
+  }
+  lastSpokenKey="";showCurrent();announce(current,true);
+  return true;
 }
 
 /* ---------- reader + detection ---------- */
@@ -783,10 +844,19 @@ function readPhoto(){
   statusText.textContent="Reading photo…";frame.classList.add("looking");
   retryMode="read";$("retryBtn").textContent="Try reading again";$("retryBtn").hidden=true;
   itemEl.textContent="Reading your photo…";priceEl.textContent="";
-  rangeEl.textContent=model?"One second…":"Loading the reader — the first read takes a few seconds.";
-  loadModel().then(function(m){
+  rangeEl.textContent=BIG_AI_URL?"Asking the big AI…":(model?"One second…":"Loading the reader — the first read takes a few seconds.");
+  askBigAI().then(function(a){
+    if(a&&setBigCurrent(a)){
+      frame.classList.remove("looking");statusText.textContent="Photo";
+      candidate=null;candidateHits=0;drawBoxes([],0,0);
+      return null;
+    }
+    return loadModel();
+  }).then(function(m){
+    if(!m)return null;
     return Promise.all([m.detect(photoView),classifyMN(photoView)]);
   }).then(function(both){
+    if(!both)return; /* big AI already answered */
     var preds=both[0],mn=both[1];
     frame.classList.remove("looking");statusText.textContent="Photo";
     candidate=null;candidateHits=0;
@@ -873,6 +943,7 @@ $("camPick").addEventListener("change",function(){usePhotoFile(this.files[0]);th
 
 /* Every open starts clean. */
 function freshStart(){
+  privacyCopy();
   running=false;usingPhoto=false;
   clearTimeout(detectTimer);
   if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}

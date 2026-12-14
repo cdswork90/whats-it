@@ -1,0 +1,19 @@
+# What's It big-AI proxy — Cloudflare Workers (free tier).
+# Deploy:  cd worker && npx wrangler deploy
+# Secret:  npx wrangler secret put ANTHROPIC_API_KEY   (paste key there ONLY)
+name = "whats-it-big-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-13"
+
+[vars]
+# Verify the current Haiku model id in the Anthropic console before deploy;
+# change here if Anthropic lists a newer Haiku.
+ANTHROPIC_MODEL = "claude-haiku-4-5-20251001"
+
+# Durable rate-limit / daily-cap counters. Create once:
+#   npx wrangler kv namespace create RATE_KV
+# then uncomment and paste the id it prints. Without KV the worker still
+# runs with best-effort in-memory counters.
+# [[kv_namespaces]]
+# binding = "RATE_KV"
+# id = "PASTE_KV_NAMESPACE_ID_HERE"
