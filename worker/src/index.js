@@ -70,6 +70,7 @@ async function bump(env, key, limit) {
 }
 
 function cleanNumber(v) {
+  if (typeof v === "number" && v < 0) return null;
   const n = typeof v === "number" ? v : parseFloat(String(v).replace(/[^0-9.]/g, ""));
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
 }
@@ -79,6 +80,7 @@ export default {
     const origin = request.headers.get("Origin") || "";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     if (request.method !== "POST") return json({ error: "POST only" }, 405, origin);
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: "origin not allowed" }, 403, origin);
     if (!env.ANTHROPIC_API_KEY) return json({ error: "proxy not configured" }, 503, origin);
 
     let body;
@@ -92,11 +94,11 @@ export default {
 
     const day = new Date().toISOString().slice(0, 10);
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    if (!(await bump(env, `global:${day}`, GLOBAL_DAILY_CAP))) {
-      return json({ error: "daily cap reached" }, 429, origin);
-    }
     if (!(await bump(env, `ip:${day}:${ip}`, PER_IP_DAILY))) {
       return json({ error: "too many photos today from this connection" }, 429, origin);
+    }
+    if (!(await bump(env, `global:${day}`, GLOBAL_DAILY_CAP))) {
+      return json({ error: "daily cap reached" }, 429, origin);
     }
 
     const model = env.ANTHROPIC_MODEL || "claude-haiku-4-5-20251001";

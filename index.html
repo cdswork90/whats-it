@@ -104,7 +104,7 @@
         var base=u.split('?')[0];
         var chain=Promise.resolve([]);
         var add=function(i){return function(acc){
-          return origFetch(base+'.b64.part'+i).then(function(r){return r.text();}).then(function(t){
+          return origFetch(base+'.b64.part'+i).then(function(r){if(!r.ok)throw new Error('reader part '+r.status);return r.text();}).then(function(t){
             var bin=atob(t.replace(/\s/g,''));
             var bytes=new Uint8Array(bin.length);
             for(var j=0;j<bin.length;j++)bytes[j]=bin.charCodeAt(j);
@@ -169,7 +169,7 @@
     <p id="inAppNote" hidden>You're inside another app's browser, so live view may not open here — that's normal. The phone camera button above still works. For live view, tap the ⋯ menu and choose “Open in browser.”</p>
     <div id="readerState">Loading the reader…</div>
     <div id="startMsg" role="alert"></div>
-    <div id="versionNote">What's It · Dec 13 big-AI ready — if you don't see this line, close and reopen the link</div>
+    <div id="versionNote">What's It · Dec 14 bug sweep — if you don't see this line, close and reopen the link</div>
   </div>
 </div>
 
@@ -278,6 +278,7 @@ var ELECTRONICS={"tv":1,"laptop":1,"cell phone":1,"speaker":1,"mouse":1,"keyboar
 
 var model=null,modelReady=null,stream=null,running=false,usingPhoto=false;
 var retryMode="read";
+var readToken=0; /* stale photo reads never overwrite a newer one */
 var current=null,candidate=null,candidateHits=0,lastSpokenKey="",detectTimer=null,phraseIdx=0,photoUrl=null;
 
 function nice(n){
@@ -288,6 +289,7 @@ function nice(n){
   return Math.round(n/100)*100;
 }
 function money(n){return "$"+n.toLocaleString("en-US")}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function priceFor(cls){
   var p=PRICES[cls]; if(!p||!p[1])return null;
   var lo=nice(p[0]),hi=nice(p[1]),mid=nice((p[0]+p[1])/2);
@@ -399,7 +401,7 @@ function announce(c,force){
     return;
   }
   var tail=ret?(" Brand new "+store+", figure around "+ret+"."):"";
-  var sellTail=VEHICLES[c.cls]?" Dealerships and places to sell it are on the screen.":" Where to sell it is on the screen.";
+  var sellTail=isAnimal(c)?"":(VEHICLES[c.cls]?" Dealerships and places to sell it are on the screen.":" Where to sell it is on the screen.");
   var lines=[
     "That's "+article(c.label)+" "+c.label+". In today's value, if you sold it private party, it's worth about "+amt+"."+tail+sellTail,
     "Looks like "+article(c.label)+" "+c.label+" to me. Sold private party today, figure around "+amt+"."+tail,
@@ -410,6 +412,7 @@ function announce(c,force){
 
 /* ---------- readout ---------- */
 var ANIMALS={"cat":1,"dog":1,"bird":1,"horse":1,"sheep":1,"cow":1,"elephant":1,"bear":1,"zebra":1,"giraffe":1};
+function isAnimal(c){return !!c&&(!!ANIMALS[c.cls]||/\b(cat|kitten|dog|puppy|horse|cow|sheep|bird)\b/i.test(c.label||""))}
 function helpFor(c){
   var q,txt;
   if(ANIMALS[c.cls]){q="how to care for a "+c.label+" basics";txt="Need a hand with your "+c.label+"? Here's the next step — care basics, feeding, and what to watch for."}
@@ -518,13 +521,13 @@ function showCurrent(){
     hideValues();$("refs").hidden=true;
   }else{
     priceEl.textContent=money(current.price);
-    rangeEl.textContent="Private-party value today (typical "+money(current.lo)+" – "+money(current.hi)+")";
+    rangeEl.textContent=isAnimal(current)?"Typical private-party / rehoming value today — breed, age and health move it a lot.":"Private-party value today (typical "+money(current.lo)+" – "+money(current.hi)+")";
     var storeName=current.store||(VEHICLES[current.cls]?"a dealership":(HOME_STORE[current.cls]?"Home Depot / Lowe's":"a retail store"));
-    $("privateLine").innerHTML="In today's value, if you sold it private party: <b>"+money(current.price)+"</b> <span style='color:rgba(255,255,255,.75)'>(typical "+money(current.lo)+" – "+money(current.hi)+")</span>";
-    $("retailLine").innerHTML=current.retail?("To buy it new at "+storeName+": <b>"+money(current.retail.mid)+"</b> <span style='color:rgba(255,255,255,.75)'>(typical "+money(current.retail.lo)+" – "+money(current.retail.hi)+")</span>"):"";
+    $("privateLine").innerHTML=(isAnimal(current)?"In today's value, typical private-party / rehoming value: <b>":"In today's value, if you sold it private party: <b>")+money(current.price)+"</b> <span style='color:rgba(255,255,255,.75)'>(typical "+money(current.lo)+" – "+money(current.hi)+")</span>";
+    $("retailLine").innerHTML=current.retail?("To buy it new at "+escapeHtml(storeName)+": <b>"+money(current.retail.mid)+"</b> <span style='color:rgba(255,255,255,.75)'>(typical "+money(current.retail.lo)+" – "+money(current.retail.hi)+")</span>"):"";
     $("values").hidden=false;
-    buySellLinks(current.cls);
-    refLinks(current.cls);
+    if(isAnimal(current)){$("buyNew").hidden=true;$("sellIt").hidden=true;$("refs").hidden=true}
+    else{buySellLinks(current.cls);refLinks(current.cls)}
   }
   renderChips();
   helpFor(current);
@@ -537,9 +540,9 @@ function setCurrent(cls,forceSpeak,cands,confirmed){
     current={cls:cls,label:labelFor(cls),price:null,lo:null,hi:null,retail:null,priceless:true,cands:cands||null,score:score,unsure:false};
   }else{
     var p=priceFor(cls);if(!p)return;
-    current={cls:cls,label:labelFor(cls),price:p.mid,lo:p.lo,hi:p.hi,retail:retailFor(cls),cands:cands||null,score:score,unsure:unsure};
+    current={cls:cls,label:labelFor(cls),price:p.mid,lo:p.lo,hi:p.hi,retail:ANIMALS[cls]?null:retailFor(cls),cands:cands||null,score:score,unsure:unsure};
   }
-  lastSpokenKey="";
+  lastSpokenKey="";$("retryBtn").hidden=true;
   showCurrent();
   announce(current,!!forceSpeak);
 }
@@ -581,10 +584,10 @@ var MN_MAP=[
 [/golf/,"golf club"],[/pool table|billiard/,"pool table"],[/hot tub|jacuzzi/,"hot tub"],
 [/fireplace|fire screen/,"fireplace"],[/ceiling fan/,"ceiling fan"],
 [/dishwasher/,"dishwasher"],[/stove|range/,"stove"],[/toaster/,"toaster"],
-[/hair spray|hair dryer|blow dryer/,"hair drier"],[/teddy/,"teddy bear"],
+[/hair dryer|blow dryer/,"hair drier"],[/teddy/,"teddy bear"],
 [/rocking chair|folding chair|barber chair|throne/,"chair"],
-[/studio couch|day bed|sofa/,"couch"],[/dining table|desk/,"desk"],
-[/chest|dresser|drawer/,"dresser"],[/four-poster|bed/,"bed"],
+[/studio couch|day bed|sofa/,"couch"],[/dining table/,"dining table"],[/desk/,"desk"],
+[/tool chest|toolbox|tool box/,"tool box"],[/chest|dresser|drawer/,"dresser"],[/four-poster|bed/,"bed"],
 [/power drill|hand drill/,"drill"],[/toolbox|tool box|chest/,"tool box"],
 [/treadmill/,"treadmill"],[/exercise bike|stationary bike/,"exercise bike"],
 [/grill|barbecue|rotisserie/,"grill"],[/generator/,"generator"],
@@ -689,18 +692,18 @@ function setBigCurrent(a){
   var cls=mnMap(label)||label.toLowerCase();
   if(!knownClass(cls))cls=label.toLowerCase();
   var conf=(typeof a.confidence==="number")?a.confidence:.6;
-  var lo=a.private_lo,hi=a.private_hi;
-  if(a.priceless||lo==null||hi==null){
+  var lo=(typeof a.private_lo==="number"&&isFinite(a.private_lo))?a.private_lo:null,hi=(typeof a.private_hi==="number"&&isFinite(a.private_hi))?a.private_hi:null;
+  if(a.priceless||lo==null||hi==null||hi<=0){
     current={cls:cls,label:label,price:null,lo:null,hi:null,retail:null,
       priceless:true,cands:null,score:conf,unsure:conf<.6,bigAI:true,fix:a.fix||null};
   }else{
     if(hi<lo){var t=lo;lo=hi;hi=t}
     var retail=null;
-    if(a.new_lo!=null&&a.new_hi!=null)retail={lo:nice(a.new_lo),hi:nice(a.new_hi),mid:nice((a.new_lo+a.new_hi)/2)};
+    if(typeof a.new_lo==="number"&&typeof a.new_hi==="number"&&a.new_hi>0&&!isAnimal({cls:cls,label:label}))retail={lo:nice(a.new_lo),hi:nice(a.new_hi),mid:nice((a.new_lo+a.new_hi)/2)};
     current={cls:cls,label:label,price:nice((lo+hi)/2),lo:nice(lo),hi:nice(hi),
       retail:retail,store:a.store||null,cands:null,score:conf,unsure:conf<.6,bigAI:true,fix:a.fix||null};
   }
-  lastSpokenKey="";showCurrent();announce(current,true);
+  lastSpokenKey="";$("retryBtn").hidden=true;showCurrent();announce(current,true);
   return true;
 }
 
@@ -814,6 +817,7 @@ function cameraBlocked(errName){
     startMsg.textContent="Live camera wouldn't open here. Tap the green Open phone camera button above instead — same pricing, one snap.";
 }
 function openCamera(){
+  readToken++;
   startMsg.textContent="";
   var btn=$("openCam");btn.textContent="Opening live camera…";btn.disabled=true;
   loadModel().catch(function(){});
@@ -841,11 +845,13 @@ function openCamera(){
   })(0);
 }
 function readPhoto(){
+  var myToken=++readToken;
   statusText.textContent="Reading photo…";frame.classList.add("looking");
   retryMode="read";$("retryBtn").textContent="Try reading again";$("retryBtn").hidden=true;
   itemEl.textContent="Reading your photo…";priceEl.textContent="";
   rangeEl.textContent=BIG_AI_URL?"Asking the big AI…":(model?"One second…":"Loading the reader — the first read takes a few seconds.");
   askBigAI().then(function(a){
+    if(myToken!==readToken)return null;
     if(a&&setBigCurrent(a)){
       frame.classList.remove("looking");statusText.textContent="Photo";
       candidate=null;candidateHits=0;drawBoxes([],0,0);
@@ -856,7 +862,7 @@ function readPhoto(){
     if(!m)return null;
     return Promise.all([m.detect(photoView),classifyMN(photoView)]);
   }).then(function(both){
-    if(!both)return; /* big AI already answered */
+    if(!both||myToken!==readToken)return; /* big AI answered, or a newer photo took over */
     var preds=both[0],mn=both[1];
     frame.classList.remove("looking");statusText.textContent="Photo";
     candidate=null;candidateHits=0;
@@ -875,6 +881,7 @@ function readPhoto(){
       speak("I couldn't make that out, and I won't guess. Tap what it is on the screen.");
     }
   }).catch(function(){
+    if(myToken!==readToken)return;
     frame.classList.remove("looking");statusText.textContent="Photo";
     current=null;$("help").hidden=true;$("refs").hidden=true;$("chipsWrap").hidden=true;$("confidence").hidden=true;hideValues();
     itemEl.textContent="Reader couldn't load";priceEl.textContent="";
@@ -897,6 +904,7 @@ function photoError(msg){
 }
 function usePhotoFile(file){
   if(!file)return;
+  var myToken=++readToken;
   var okType=/^image\//.test(file.type||"")||/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name||"");
   if(!okType){photoError("That file isn't a photo I can read. Tap Upload a photo again and pick a JPG or PNG from your gallery.");return}
   if(file.size>30*1024*1024){photoError("That photo is too big to read here. Pick a smaller one, or snap it with the phone camera instead.");return}
@@ -904,6 +912,7 @@ function usePhotoFile(file){
   try{photoUrl=URL.createObjectURL(file)}catch(e){photoError("Your browser wouldn't hand me that photo. Try again, or open this link in Chrome or Safari.");return}
   var url=photoUrl;
   photoView.onload=function(){
+    if(myToken!==readToken)return;
     usingPhoto=true;running=false;clearTimeout(detectTimer);
     if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}
     cam.style.display="none";photoView.style.display="block";
@@ -911,6 +920,7 @@ function usePhotoFile(file){
     readPhoto();
   };
   photoView.onerror=function(){
+    if(myToken!==readToken)return;
     photoError("I couldn't open that photo — some phones save HEIC pictures this browser can't read. Screenshot it first, then upload the screenshot, or snap it with the phone camera.");
   };
   photoView.src=url;
@@ -943,6 +953,7 @@ $("camPick").addEventListener("change",function(){usePhotoFile(this.files[0]);th
 
 /* Every open starts clean. */
 function freshStart(){
+  readToken++;
   privacyCopy();
   running=false;usingPhoto=false;
   clearTimeout(detectTimer);
@@ -970,7 +981,7 @@ if(/FBAN|FBAV|FB_IAB|MicroMessenger|musical_ly/i.test(navigator.userAgent||"")){
 }
 /* Start loading the reader the moment the page opens. */
 loadModel().then(function(){return loadMN()}).catch(function(){
-  $("readerState").textContent="Readers will load when you snap — give it a few seconds.";
+  if(!model)$("readerState").textContent="Readers will load when you snap — give it a few seconds.";
 });
 })();
 </script>
