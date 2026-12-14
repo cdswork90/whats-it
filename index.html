@@ -39,6 +39,9 @@
   #hearBtn:active{background:#35c96d}
   #againBtn{flex:1;background:rgba(255,255,255,.14);backdrop-filter:blur(10px);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:16px;font-size:17px;font-weight:600;padding:14px}
   #againBtn:active{background:rgba(255,255,255,.28)}
+  #help{margin-top:12px;background:rgba(250,204,21,.14);border:1px solid rgba(250,204,21,.45);border-radius:16px;padding:13px 15px;backdrop-filter:blur(10px)}
+  #helpText{font-size:16px;line-height:1.4;font-weight:600}
+  #fixBtn{display:block;text-align:center;margin-top:10px;border-radius:14px;padding:14px;font-size:17px;font-weight:900;background:linear-gradient(92deg,#facc15,#4ade80);color:#1a2b05;text-decoration:none}
   #retryBtn{margin-top:12px;width:100%;border:0;border-radius:16px;padding:15px;font-size:18px;font-weight:700;background:#4ade80;color:#06280f}
   #readerState{font-size:14px;color:#9aa0a8;margin-top:14px;text-align:center;font-weight:600}
   #readerState.ready{color:#4ade80}
@@ -110,6 +113,7 @@
       <button id="hearBtn" type="button">Hear it</button>
       <button id="againBtn" type="button">Price another</button>
     </div>
+    <div id="help" hidden><div id="helpText"></div><a id="fixBtn" href="#" target="_blank" rel="noopener">🔧 Fix it — show me how</a></div>
     <button id="retryBtn" type="button" hidden>Try reading again</button>
   </div>
 
@@ -183,7 +187,7 @@ function pickVoice(){
   if(!("speechSynthesis" in window))return null;
   var vs=speechSynthesis.getVoices().filter(function(v){return /^en([-_]|$)/i.test(v.lang)});
   if(!vs.length)return null;
-  var prefs=[/natural/i,/neural/i,/google us english/i,/en[-_]US/i];
+  var prefs=[/natural/i,/neural/i,/samantha/i,/aria/i,/jenny/i,/zira/i,/google us english/i,/en[-_]US/i];
   for(var i=0;i<prefs.length;i++){
     var hit=vs.filter(function(v){return prefs[i].test(v.name)||prefs[i].test(v.lang)});
     if(hit.length)return hit[0];
@@ -210,7 +214,7 @@ function speak(text){
   speechSynthesis.cancel();
   var u=new SpeechSynthesisUtterance(text);
   var v=pickVoice(); if(v)u.voice=v;
-  u.rate=.97;u.pitch=1.02;u.volume=1;
+  u.rate=.95;u.pitch=1;u.volume=1;
   speechSynthesis.speak(u);
 }
 function announce(c,force){
@@ -227,14 +231,25 @@ function announce(c,force){
     "That's "+article(c.label)+" "+c.label+". You'd get about "+amt+" for it.",
     "Looks like "+article(c.label)+" "+c.label+" to me. I'd say around "+amt+".",
     "Okay, "+article(c.label)+" "+c.label+". That's worth roughly "+amt+", used.",
-    "Yep, "+article(c.label)+" "+c.label+". Figure about "+amt+" if you sold it."
+    "Yep, "+article(c.label)+" "+c.label+". Figure about "+amt+" if you sold it. If it\u2019s broken, tap Fix it and I\u2019ll show you how."
   ];
   speak(lines[phraseIdx++%lines.length]);
 }
 
 /* ---------- readout ---------- */
+var ANIMALS={"cat":1,"dog":1,"bird":1,"horse":1,"sheep":1,"cow":1,"elephant":1,"bear":1,"zebra":1,"giraffe":1};
+function helpFor(c){
+  var q,txt;
+  if(ANIMALS[c.cls]){q="how to care for a "+c.label+" basics";txt="Need a hand with your "+c.label+"? Here's the next step — care basics, feeding, and what to watch for."}
+  else if(c.priceless){q="how to identify "+c.label;txt="Want to know more about it? Here's where to start."}
+  else{q="how to fix repair a broken "+c.label+" DIY";txt="Broken or beat up? Don't toss it — here's how to fix a "+c.label+", step by step. Fix it, then it's worth more."}
+  $("helpText").textContent=txt;
+  $("fixBtn").href="https://www.youtube.com/results?search_query="+encodeURIComponent(q);
+  $("fixBtn").textContent=ANIMALS[c.cls]?"🐾 Help me with it — show me how":"🔧 Fix it — show me how";
+  $("help").hidden=false;
+}
 function showCurrent(){
-  if(!current){
+  if(!current){$("help").hidden=true;
     itemEl.textContent="Point at something";priceEl.textContent="";
     rangeEl.textContent="Hold it in the frame — I'll read it live.";return;
   }
@@ -246,6 +261,7 @@ function showCurrent(){
     priceEl.textContent=money(current.price);
     rangeEl.textContent="Typical used price: "+money(current.lo)+" – "+money(current.hi);
   }
+  helpFor(current);
 }
 function setCurrent(cls,forceSpeak){
   if(PRICELESS[cls]){
@@ -408,14 +424,14 @@ function readPhoto(){
     if(usable.length){
       setCurrent(usable[0].class,true);
     }else{
-      current=null;
+      current=null;$("help").hidden=true;
       itemEl.textContent="Couldn't make that out";priceEl.textContent="";
       rangeEl.textContent="Try a closer, brighter photo — tap Price another.";
       speak("I couldn't make that out. Try a closer, brighter photo.");
     }
   }).catch(function(){
     frame.classList.remove("looking");statusText.textContent="Photo";
-    current=null;
+    current=null;$("help").hidden=true;
     itemEl.textContent="Reader couldn't load";priceEl.textContent="";
     rangeEl.textContent="Tap Try reading again — it usually goes through the second time. No need to retake the photo.";
     $("retryBtn").hidden=false;
