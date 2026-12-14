@@ -48,6 +48,13 @@
   #refLinks{display:flex;flex-wrap:wrap;gap:8px}
   .ref{color:#052e12;background:#facc15;text-decoration:none;font-weight:800;font-size:14px;border-radius:999px;padding:9px 12px}
   #refsNote{font-size:13px;color:rgba(255,255,255,.8);margin-top:8px;line-height:1.35}
+  .valbox{margin-top:12px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:12px 14px;backdrop-filter:blur(10px)}
+  .valtitle{font-size:14px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px;color:#fcd34d}
+  .valline{font-size:18px;line-height:1.4;font-weight:600}
+  .valline b{color:#4ade80;font-size:22px}
+  .linkrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .sell{color:#fff;background:rgba(74,222,128,.22);border:1px solid #4ade80;text-decoration:none;font-weight:800;font-size:14px;border-radius:999px;padding:9px 12px}
+  .note{font-size:13px;color:rgba(255,255,255,.8);margin-top:8px;line-height:1.35}
   .btnrow{display:flex;gap:10px;margin-top:16px}
   #hearBtn{flex:1;border:0;border-radius:16px;padding:14px;font-size:17px;font-weight:700;background:#4ade80;color:#06280f}
   #hearBtn:active{background:#35c96d}
@@ -125,7 +132,15 @@
     <div id="range">Hold it in the frame — I'll read it live.</div>
     <div id="confidence" hidden></div>
     <div id="chipsWrap" hidden><div id="chipsLabel">Not it? Tap what it is</div><div id="chips"></div></div>
-    <div id="refs" hidden><div id="refsTitle">Check it across sites</div><div id="refLinks"></div><div id="refsNote">eBay Sold = prices people actually paid. The rest are asking prices. My number above is a typical used range — cross-check it here.</div></div>
+    <div id="values" class="valbox" hidden>
+      <div class="valtitle">What it's worth today</div>
+      <div class="valline" id="privateLine"></div>
+      <div class="valline" id="retailLine" style="margin-top:8px"></div>
+      <div class="note">Typical ranges, not a live quote — cross-check across the sites below. Condition, brand and model move the real number.</div>
+    </div>
+    <div id="buyNew" class="valbox" hidden><div class="valtitle">Buy it new</div><div class="linkrow" id="buyLinks"></div></div>
+    <div id="sellIt" class="valbox" hidden><div class="valtitle">Where to sell it</div><div class="linkrow" id="sellLinks"></div><div class="note" id="sellNote"></div></div>
+    <div id="refs" hidden><div id="refsTitle">Check it across sites</div><div id="refLinks"></div><div id="refsNote">eBay Sold = prices people actually paid. The rest are asking prices. My numbers above are typical ranges — cross-check them here.</div></div>
     <div class="btnrow">
       <button id="hearBtn" type="button">Hear it</button>
       <button id="againBtn" type="button">Price another</button>
@@ -137,7 +152,7 @@
   <div id="start">
     <div class="eye" aria-hidden="true"><svg width="92" height="92" viewBox="0 0 92 92" fill="none"><path d="M6 30V14a8 8 0 0 1 8-8h16M62 6h16a8 8 0 0 1 8 8v16M86 62v16a8 8 0 0 1-8 8H62M30 86H14a8 8 0 0 1-8-8V62" stroke="#4ade80" stroke-width="5" stroke-linecap="round"/><circle cx="46" cy="46" r="15" stroke="#fff" stroke-width="5"/><circle cx="46" cy="46" r="5" fill="#4ade80"/></svg></div>
     <h1>What's It</h1>
-    <p>Snap it. Hear what it is — and what you'd get for it.</p>
+    <p>Point at it. Get what it is, what it's worth today, what it costs new, and where to sell it.</p>
     <p class="openNote"><strong>Open to anyone — no account, no sign-in.</strong> Your photo is read right on this phone. It isn't uploaded or saved.</p>
     <label class="bigbtn" id="phoneCam" for="camPick" role="button" tabindex="0">Open phone camera</label>
     <button class="ghostbtn" id="openCam" type="button">Try live camera instead</button>
@@ -160,8 +175,8 @@ var readout=$("readout"),itemEl=$("item"),priceEl=$("price"),rangeEl=$("range"),
 
 /* Typical used prices, low–high. */
 var PRICES={
-"bicycle":[120,350],"car":[3500,12000],"motorcycle":[1800,6500],"airplane":[30000,300000],"bus":[8000,30000],
-"truck":[4500,16000],"boat":[2500,14000],"bird":[25,400],"cat":[50,300],"dog":[75,900],
+"bicycle":[120,350],"car":[6000,22000],"motorcycle":[2500,9000],"airplane":[30000,300000],"bus":[8000,30000],
+"truck":[8000,32000],"boat":[4000,22000],"bird":[25,400],"cat":[50,300],"dog":[75,900],
 "horse":[1000,7500],"sheep":[120,400],"cow":[1000,2800],"traffic light":[40,150],"fire hydrant":[60,200],
 "stop sign":[25,80],"parking meter":[50,180],"bench":[60,250],"backpack":[15,60],"umbrella":[8,30],
 "handbag":[20,120],"tie":[5,25],"suitcase":[25,90],"frisbee":[3,12],"skis":[60,250],"snowboard":[70,280],
@@ -193,6 +208,49 @@ var LABELS={"couch":"sofa","tv":"TV","cell phone":"phone","hair drier":"hair dry
 /* Identified and said out loud, but not something with a price tag. */
 var PRICELESS={"elephant":1,"bear":1,"zebra":1,"giraffe":1,"train":1};
 function knownClass(cls){return !!PRICELESS[cls]||(!!PRICES[cls]&&PRICES[cls][1]>0)}
+/* Typical buy-new retail ranges, low–high. Labeled typical, cross-checked
+   via store links — never presented as a live store quote. */
+var RETAIL={
+"tower heater":[45,120],"heater":[35,110],"speaker":[30,300],"fan":[20,80],
+"air purifier":[60,250],"air conditioner":[250,700],"lamp":[25,150],"desk":[100,450],
+"dresser":[150,600],"washing machine":[500,1100],"dryer":[450,1000],"vacuum":[80,400],
+"grill":[120,600],"stove":[500,1400],"dishwasher":[400,1000],"freezer":[250,800],
+"water heater":[450,1200],"generator":[500,1600],"lawn mower":[180,600],"weed eater":[80,300],
+"chainsaw":[130,500],"drill":[60,250],"tool box":[50,250],"treadmill":[500,1800],
+"exercise bike":[200,900],"guitar":[150,1000],"piano":[600,5000],"mattress":[200,1200],
+"rug":[60,500],"mirror":[40,250],"stroller":[80,400],"car seat":[70,350],
+"bicycle":[200,900],"car":[22000,55000],"motorcycle":[6000,20000],"airplane":[150000,900000],
+"bus":[60000,250000],"truck":[32000,75000],"boat":[12000,60000],"bench":[150,600],
+"backpack":[30,120],"handbag":[40,300],"suitcase":[60,250],"skis":[200,700],
+"snowboard":[250,650],"skateboard":[60,220],"surfboard":[350,1100],"tennis racket":[60,250],
+"chair":[80,400],"couch":[500,2000],"potted plant":[20,90],"bed":[350,1400],
+"dining table":[250,1100],"toilet":[120,450],"tv":[250,1200],"laptop":[400,1500],
+"mouse":[20,80],"remote":[15,60],"keyboard":[30,160],"cell phone":[200,1200],
+"microwave":[80,300],"oven":[600,2000],"toaster":[25,90],"sink":[100,450],
+"refrigerator":[600,2200],"clock":[25,120],"vase":[20,120],"teddy bear":[15,60],
+"hair drier":[25,90],"traffic light":[150,500],"fire hydrant":[300,900],
+"stop sign":[40,120],"parking meter":[200,600],"umbrella":[15,60],"tie":[15,60],
+"frisbee":[8,25],"sports ball":[15,70],"kite":[20,80],"baseball bat":[40,180],
+"baseball glove":[40,200],"book":[10,40],"scissors":[10,40],"toothbrush":[5,20],
+"bottle":[5,25],"wine glass":[8,40],"cup":[5,30],"fork":[3,15],"knife":[15,90],
+"spoon":[3,15],"bowl":[8,45],"banana":[1,2],"apple":[1,3],"sandwich":[6,14],
+"orange":[1,3],"broccoli":[2,5],"carrot":[2,4],"hot dog":[5,10],"pizza":[12,25],
+"donut":[2,5],"cake":[20,60]
+};
+function retailFor(cls){
+  var p=RETAIL[cls];
+  if(!p){var u=PRICES[cls];if(!u)return null;p=[u[1]*1.3,u[1]*2.6]}
+  var lo=nice(p[0]),hi=nice(p[1]),mid=nice((p[0]+p[1])/2);
+  if(mid<=lo)mid=lo; if(mid>=hi&&hi>lo)mid=nice((lo+hi)/2);
+  return {lo:lo,hi:hi,mid:mid};
+}
+var VEHICLES={"car":1,"truck":1,"motorcycle":1,"boat":1,"bus":1,"airplane":1};
+var HOME_STORE={"tower heater":1,"heater":1,"fan":1,"air purifier":1,"air conditioner":1,
+"lamp":1,"desk":1,"dresser":1,"washing machine":1,"dryer":1,"vacuum":1,"grill":1,"stove":1,
+"dishwasher":1,"freezer":1,"water heater":1,"generator":1,"lawn mower":1,"weed eater":1,
+"chainsaw":1,"drill":1,"tool box":1,"toilet":1,"sink":1,"oven":1,"microwave":1,"refrigerator":1,
+"chair":1,"couch":1,"bed":1,"dining table":1,"mattress":1,"rug":1,"mirror":1,"potted plant":1,"bench":1};
+var ELECTRONICS={"tv":1,"laptop":1,"cell phone":1,"speaker":1,"mouse":1,"keyboard":1,"remote":1,"hair drier":1};
 
 var model=null,modelReady=null,stream=null,running=false,usingPhoto=false;
 var current=null,candidate=null,candidateHits=0,lastSpokenKey="",detectTimer=null,phraseIdx=0,photoUrl=null;
@@ -297,15 +355,18 @@ function announce(c,force){
     return;
   }
   var amt=words(c.price)+" dollars";
+  var ret=c.retail?words(c.retail.mid)+" dollars":null;
+  var store=VEHICLES[c.cls]?"at a dealership":(HOME_STORE[c.cls]?"at Home Depot or Lowe's":"at the store");
   if(c.unsure){
-    speak("That might be "+article(c.label)+" "+c.label+" — I'm not sure. If it is, you'd get about "+amt+". If that's wrong, tap what it really is on the screen.");
+    speak("That might be "+article(c.label)+" "+c.label+" — I'm not sure. If it is, in today's value, sold private party, it's worth about "+amt+(ret?". Brand new "+store+", figure around "+ret:"")+". If that's wrong, tap what it really is on the screen.");
     return;
   }
+  var tail=ret?(" Brand new "+store+", figure around "+ret+"."):"";
+  var sellTail=VEHICLES[c.cls]?" Dealerships and places to sell it are on the screen.":" Where to sell it is on the screen.";
   var lines=[
-    "That's "+article(c.label)+" "+c.label+". You'd get about "+amt+" for it.",
-    "Looks like "+article(c.label)+" "+c.label+" to me. I'd say around "+amt+".",
-    "Okay, "+article(c.label)+" "+c.label+". That's worth roughly "+amt+", used.",
-    "Yep, "+article(c.label)+" "+c.label+". Figure about "+amt+" if you sold it. If it\u2019s broken, tap Fix it and I\u2019ll show you how."
+    "That's "+article(c.label)+" "+c.label+". In today's value, if you sold it private party, it's worth about "+amt+"."+tail+sellTail,
+    "Looks like "+article(c.label)+" "+c.label+" to me. Sold private party today, figure around "+amt+"."+tail,
+    "Okay, "+article(c.label)+" "+c.label+". Private party, that's worth roughly "+amt+" in today's value."+tail+" If it's broken, tap Fix it and I'll show you how."
   ];
   speak(lines[phraseIdx++%lines.length]);
 }
@@ -336,6 +397,54 @@ function refLinks(cls){
   }).join("");
   $("refs").hidden=false;
 }
+function buySellLinks(cls){
+  var term=searchTerm(cls),q=encodeURIComponent(term),qu=encodeURIComponent(term+" used");
+  var buy=[];
+  if(VEHICLES[cls]){
+    buy=[["Dealerships near me","https://www.google.com/search?q="+encodeURIComponent(term+" dealership near me")],
+         ["Cars.com","https://www.cars.com/shopping/results/?stock_type=new&makes%5B%5D=&keyword="+q],
+         ["AutoTrader","https://www.autotrader.com/cars-for-sale/all-cars?searchRadius=50&keywordPhrases="+q]];
+  }else if(HOME_STORE[cls]){
+    buy=[["Home Depot","https://www.homedepot.com/s/"+q],
+         ["Lowe's","https://www.lowes.com/search?searchTerm="+q],
+         ["Walmart","https://www.walmart.com/search?q="+q],
+         ["Amazon","https://www.amazon.com/s?k="+q]];
+  }else if(ELECTRONICS[cls]){
+    buy=[["Best Buy","https://www.bestbuy.com/site/searchpage.jsp?st="+q],
+         ["Walmart","https://www.walmart.com/search?q="+q],
+         ["Amazon","https://www.amazon.com/s?k="+q]];
+  }else{
+    buy=[["Walmart","https://www.walmart.com/search?q="+q],
+         ["Amazon","https://www.amazon.com/s?k="+q],
+         ["Target","https://www.target.com/s?searchTerm="+q]];
+  }
+  $("buyLinks").innerHTML=buy.map(function(l){
+    return '<a class="ref" target="_blank" rel="noopener" href="'+l[1]+'">'+l[0]+"</a>"}).join("");
+  $("buyNew").hidden=false;
+  var sell,note;
+  if(VEHICLES[cls]){
+    sell=[["KBB value","https://www.kbb.com/whats-my-car-worth/"],
+          ["CarMax sell","https://www.carmax.com/sell-my-car"],
+          ["Carvana sell","https://www.carvana.com/sell-my-car"],
+          ["Cars.com sell","https://www.cars.com/sell/"],
+          ["Dealerships near me","https://www.google.com/search?q="+encodeURIComponent("sell my "+term+" dealership near me")],
+          ["FB Marketplace","https://www.facebook.com/marketplace/search/?query="+q]];
+    note="KBB checks the value first. CarMax, Carvana and local dealerships buy outright; Marketplace is private-party money.";
+  }else{
+    sell=[["eBay Sold ✓ paid","https://www.ebay.com/sch/i.html?_nkw="+qu+"&LH_Sold=1&LH_Complete=1"],
+          ["FB Marketplace","https://www.facebook.com/marketplace/search/?query="+q],
+          ["OfferUp","https://offerup.com/search?q="+q],
+          ["eBay sell","https://www.ebay.com/sl/sell"]];
+    note="eBay Sold shows what people actually paid. Marketplace and OfferUp are private-party asking prices near you.";
+  }
+  $("sellLinks").innerHTML=sell.map(function(l){
+    return '<a class="sell" target="_blank" rel="noopener" href="'+l[1]+'">'+l[0]+"</a>"}).join("");
+  $("sellNote").textContent=note;
+  $("sellIt").hidden=false;
+}
+function hideValues(){
+  $("values").hidden=true;$("buyNew").hidden=true;$("sellIt").hidden=true;
+}
 function renderChips(){
   var seen={},order=[];
   (current&&current.cands||[]).forEach(function(c){if(!seen[c.cls]){seen[c.cls]=1;order.push(c)}});
@@ -351,7 +460,7 @@ function renderChips(){
   $("chipsWrap").hidden=false;
 }
 function showCurrent(){
-  if(!current){$("help").hidden=true;$("chipsWrap").hidden=true;$("refs").hidden=true;$("confidence").hidden=true;
+  if(!current){$("help").hidden=true;$("chipsWrap").hidden=true;$("refs").hidden=true;$("confidence").hidden=true;hideValues();
     itemEl.textContent="Point at something";priceEl.textContent="";
     rangeEl.textContent="Hold it in the frame — I'll read it live.";return;
   }
@@ -369,12 +478,18 @@ function showCurrent(){
   if(current.priceless){
     priceEl.textContent="Priceless";
     rangeEl.textContent="Not for sale — no price on that one.";
+    hideValues();$("refs").hidden=true;
   }else{
     priceEl.textContent=money(current.price);
-    rangeEl.textContent="Typical used price: "+money(current.lo)+" – "+money(current.hi);
+    rangeEl.textContent="Private-party value today (typical "+money(current.lo)+" – "+money(current.hi)+")";
+    var storeName=VEHICLES[current.cls]?"a dealership":(HOME_STORE[current.cls]?"Home Depot / Lowe's":"a retail store");
+    $("privateLine").innerHTML="In today's value, if you sold it private party: <b>"+money(current.price)+"</b> <span style='color:rgba(255,255,255,.75)'>(typical "+money(current.lo)+" – "+money(current.hi)+")</span>";
+    $("retailLine").innerHTML=current.retail?("To buy it new at "+storeName+": <b>"+money(current.retail.mid)+"</b> <span style='color:rgba(255,255,255,.75)'>(typical "+money(current.retail.lo)+" – "+money(current.retail.hi)+")</span>"):"";
+    $("values").hidden=false;
+    buySellLinks(current.cls);
+    refLinks(current.cls);
   }
   renderChips();
-  refLinks(current.cls);
   helpFor(current);
 }
 function setCurrent(cls,forceSpeak,cands,confirmed){
@@ -382,10 +497,10 @@ function setCurrent(cls,forceSpeak,cands,confirmed){
   if(cands)for(var i=0;i<cands.length;i++)if(cands[i].cls===cls)score=cands[i].score;
   var unsure=!confirmed&&isUnsure(cands&&cands.length?cands:[{cls:cls,score:score==null?.6:score}]);
   if(PRICELESS[cls]){
-    current={cls:cls,label:labelFor(cls),price:null,lo:null,hi:null,priceless:true,cands:cands||null,score:score,unsure:false};
+    current={cls:cls,label:labelFor(cls),price:null,lo:null,hi:null,retail:null,priceless:true,cands:cands||null,score:score,unsure:false};
   }else{
     var p=priceFor(cls);if(!p)return;
-    current={cls:cls,label:labelFor(cls),price:p.mid,lo:p.lo,hi:p.hi,cands:cands||null,score:score,unsure:unsure};
+    current={cls:cls,label:labelFor(cls),price:p.mid,lo:p.lo,hi:p.hi,retail:retailFor(cls),cands:cands||null,score:score,unsure:unsure};
   }
   lastSpokenKey="";
   showCurrent();
@@ -541,7 +656,7 @@ function readPhoto(){
     if(usable.length){
       setCurrent(usable[0].cls,true,usable);
     }else{
-      current=null;$("help").hidden=true;$("refs").hidden=true;$("confidence").hidden=true;
+      current=null;$("help").hidden=true;$("refs").hidden=true;$("confidence").hidden=true;hideValues();
       itemEl.textContent="Couldn't make that out";priceEl.textContent="";
       rangeEl.textContent="I won't guess. Tap what it is below, or tap Price another for a closer photo.";
       renderChips();
@@ -549,7 +664,7 @@ function readPhoto(){
     }
   }).catch(function(){
     frame.classList.remove("looking");statusText.textContent="Photo";
-    current=null;$("help").hidden=true;$("refs").hidden=true;$("chipsWrap").hidden=true;$("confidence").hidden=true;
+    current=null;$("help").hidden=true;$("refs").hidden=true;$("chipsWrap").hidden=true;$("confidence").hidden=true;hideValues();
     itemEl.textContent="Reader couldn't load";priceEl.textContent="";
     rangeEl.textContent="Tap Try reading again — it usually goes through the second time. No need to retake the photo.";
     $("retryBtn").hidden=false;
